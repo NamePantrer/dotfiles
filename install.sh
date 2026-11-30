@@ -59,6 +59,7 @@ LOG_FILE="${HOME}/dotfiles-install.log"
 WARNINGS=()
 
 # ─── logging ──────────────────────────────────────────────────────────────
+exec 3>&1 4>&2   # keep the real terminal for live package progress
 exec > >(tee -a "${LOG_FILE}") 2>&1
 P=$'\033[38;2;245;194;216m'; L=$'\033[38;2;235;111;146m'; G=$'\033[38;2;246;193;119m'
 F=$'\033[38;2;156;207;216m'; M=$'\033[38;2;110;106;134m'; B=$'\033[1m'; R=$'\033[0m'
@@ -81,6 +82,21 @@ run() {
 
 printf '\n%s%s桜 Sakura dotfiles installer%s  %s%s  (log: %s)%s\n' "${B}" "${P}" "${R}" "${M}" "$(date '+%F %T')" "${LOG_FILE}" "${R}"
 (( DRY_RUN )) && printf '%s   DRY RUN: nothing will be changed.%s\n' "${G}" "${R}"
+
+# live CMD... : run on the real terminal (pty) so pacman/yay progress bars
+# are visible; output is still appended to the log via script(1).
+live() {
+  if (( DRY_RUN )); then
+    printf '  %s[dry-run]%s %s\n' "${M}" "${R}" "$*"
+    return 0
+  fi
+  local cmd; printf -v cmd '%q ' "$@"
+  if command -v script >/dev/null 2>&1 && [[ -t 3 ]]; then
+    script -qefa -c "${cmd}" "${LOG_FILE}" <&0 >&3 2>&4
+  else
+    "$@" >&3 2>&4
+  fi
+}
 
 # read a package list: strip comments, print one name per line
 read_list() { sed -e 's/#.*//' "$1" | tr -s ' \t' '\n' | sed '/^$/d'; }
@@ -224,7 +240,13 @@ if (( ! SKIP_PACKAGES )); then
     (( NO_SECURITY )) || read_list "${REPO_DIR}/packages/security.txt"
   )
   info "${#PKGS[@]} packages (already installed ones are skipped by --needed)"
-  run sudo pacman -Syu --needed --noconfirm "${PKGS[@]}"
+  # pacman: parallel downloads + colored progress bars
+  if ! grep -q '^ParallelDownloads' /etc/pacman.conf 2>/dev/null; then
+    run sudo sed -i 's/^#\?ParallelDownloads.*/ParallelDownloads = 5/' /etc/pacman.conf
+  fi
+  grep -q '^Color' /etc/pacman.conf 2>/dev/null || run sudo sed -i 's/^#Color/Color/' /etc/pacman.conf
+  grep -q '^ILoveCandy' /etc/pacman.conf 2>/dev/null || run sudo sed -i '/^Color/a ILoveCandy' /etc/pacman.conf
+  live sudo pacman -Syu --needed --noconfirm "${PKGS[@]}"
   ok "official packages installed"
 else
   stage "Packages"
@@ -323,7 +345,7 @@ if (( ! SKIP_PACKAGES && ! NO_AUR )); then
     if (( DRY_RUN )); then
       run makepkg -si --noconfirm --needed -r
     else
-      (cd "${YAY_TMP}/yay" && makepkg -si --noconfirm --needed -r)
+      (cd "${YAY_TMP}/yay" && live makepkg -si --noconfirm --needed -r)
     fi
     rm -rf "${YAY_TMP}"
     ok "yay installed"
@@ -348,7 +370,7 @@ if (( ! SKIP_PACKAGES && ! NO_AUR )); then
   for p in "${AUR[@]}"; do
     if pkg_installed "${p}"; then skip "${p} already installed"; continue; fi
     info "building ${p}"
-    if run yay -S "${YAY_OPTS[@]}" "${p}"; then
+    if live yay -S "${YAY_OPTS[@]}" "${p}"; then
       ok "${p}"
     else
       AUR_FAILED+=("${p}")
@@ -383,7 +405,7 @@ if (( ! SKIP_PACKAGES && ! NO_BLACKARCH )); then
     case "${p}" in
       ffuf|burpsuite)
         if grep -q '^\[blackarch\]' /etc/pacman.conf 2>/dev/null; then
-          if run sudo pacman -S --needed --noconfirm "blackarch/${p}"; then ok "${p} installed from BlackArch instead"; else warn "${p} also failed from BlackArch"; fi
+          if live sudo pacman -S --needed --noconfirm "blackarch/${p}"; then ok "${p} installed from BlackArch instead"; else warn "${p} also failed from BlackArch"; fi
         fi ;;
     esac
   done
