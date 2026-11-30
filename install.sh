@@ -391,7 +391,7 @@ if (( ! SKIP_PACKAGES && ! NO_BLACKARCH )); then
       if [[ "${GOT}" == "${BLACKARCH_SHA1}" ]]; then
         ok "strap.sh SHA1 verified (${GOT})"
         info "strap.sh may ask to run 'pacman -Su': answer y"
-        run sudo bash "${STRAP}" || warn "BlackArch strap.sh failed"
+        live sudo bash "${STRAP}" || warn "BlackArch strap.sh failed"
       else
         warn "strap.sh SHA1 mismatch (got ${GOT}, expected ${BLACKARCH_SHA1}): BlackArch skipped. Check https://blackarch.org/downloads.html and re-run with BLACKARCH_SHA1=<sha1>"
       fi
