@@ -1,0 +1,8 @@
+/* Wallpaper picker: big thumbnails in a grid (used by `sakura-theme pick`). */
+@import "sakura.rasi"
+window { width: 1180px; }
+listview { columns: 3; lines: 2; spacing: 12px; flow: horizontal; }
+element { orientation: vertical; padding: 10px; border-radius: 16px; spacing: 6px; }
+element-icon { size: 300px; border-radius: 10px; }
+element-text { horizontal-align: 0.5; }
+inputbar { children: [ prompt, entry ]; }

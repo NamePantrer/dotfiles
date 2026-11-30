@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""sakura-avatar - turn the GitHub avatar into half-block art for fastfetch.
+
+Source: ~/.config/fastfetch/avatar.png (github.com/NamePantrer.png, shipped in
+the repo). Every pixel is re-mapped onto a tonal ramp of the current wallpaper
+palette (dark surface -> primary -> light), so the logo always matches the
+desktop. Output: ~/.cache/sakura/avatar.txt (ANSI truecolor, 2 pixels per cell).
+
+Usage: sakura-avatar [--size 32] [--print]
+Runs automatically from sakura-theme after each palette change.
+"""
+import json
+import os
+import sys
+
+HOME = os.path.expanduser("~")
+SRC = os.path.join(HOME, ".config/fastfetch/avatar.png")
+PAL = os.path.join(HOME, ".config/sakura/palette.json")
+OUT = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "sakura", "avatar.txt")
+
+
+def hex2rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def main():
+    size = 32
+    if "--size" in sys.argv:
+        size = int(sys.argv[sys.argv.index("--size") + 1])
+    try:
+        from PIL import Image, ImageEnhance, ImageOps
+    except ImportError:
+        return 1
+    if not os.path.exists(SRC):
+        return 1
+    pal = {"surface": "#181215", "primary_container": "#69345a", "primary": "#f7b1de",
+           "on_primary_container": "#ffd8ee", "on_surface": "#eddfe4"}
+    try:
+        pal.update(json.load(open(PAL)))
+    except (OSError, ValueError):
+        pass
+    ramp = [hex2rgb(pal[k]) for k in ("surface", "primary_container", "primary", "on_primary_container")]
+
+    im = Image.open(SRC).convert("RGB")
+    w, h = im.size
+    m = int(min(w, h) * 0.06)                                     # trim the outer frame a little
+    im = im.crop((m, m, w - m, h - m)).resize((size, size), Image.Resampling.LANCZOS)
+    gray = ImageOps.autocontrast(ImageOps.grayscale(ImageEnhance.Contrast(im).enhance(1.25)), cutoff=2)
+    px = gray.load()
+
+    def colour(v):
+        t = v / 255 * (len(ramp) - 1)
+        i = min(int(t), len(ramp) - 2)
+        return lerp(ramp[i], ramp[i + 1], t - i)
+
+    lines = []
+    for y in range(0, size, 2):
+        row = []
+        for x in range(size):
+            top, bot = colour(px[x, y]), colour(px[x, y + 1] if y + 1 < size else 0)
+            row.append("\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm▀" % (*top, *bot))
+        lines.append("".join(row) + "\033[0m")
+    text = "\n".join(lines) + "\n"
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, "w") as f:
+        f.write(text)
+    if "--print" in sys.argv:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

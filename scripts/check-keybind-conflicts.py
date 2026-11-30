@@ -13,6 +13,10 @@ Checks:
   * kitty-monitor keys are not grabbed by any global Hyprland bind
     (otherwise kitty would never see them)
   * required binds exist (satty screenshot editor, Sakura Monitor)
+  * every Hyprland bind holds SUPER, except XF86 media/hardware keys and Print,
+    so nothing can fire (resize, zoom, ...) while typing in a browser
+  * no submaps (a forgotten mode turns plain typing into window actions)
+  * no cursor zoom binds (cursor:zoom_factor)
 """
 from __future__ import annotations
 
@@ -130,6 +134,18 @@ def main() -> int:
             errors.append(f"required bind missing: {combo_str(mods, key)} -> {what} ({needle})")
         else:
             infos.append(f"required: {combo_str(mods, key)} -> {what}")
+
+    for b in binds:
+        if b["submap"] in ("xkb", "kitty-monitor"):
+            continue
+        mods, key = norm_mods(b["mods"]), norm_key(b["key"])
+        where = f"{combo_str(mods, key)} ({b['submap']}: {b['action']})"
+        if b["submap"] != "default":
+            errors.append(f"submap bind {where}: submaps are not allowed, bind it with SUPER instead")
+        if "SUPER" not in mods and not (key.lower().startswith("xf86") or key == "Print"):
+            errors.append(f"bind without SUPER {where}: only XF86 media keys and Print may skip SUPER")
+        if "zoom" in b["action"].lower():
+            errors.append(f"cursor zoom bind {where}: zoom stays in apps (Ctrl+plus/minus), not in the compositor")
 
     if not reserved_alt_shift:
         warnings.append("no explicit Alt+Shift reservation for the keyboard layout toggle")

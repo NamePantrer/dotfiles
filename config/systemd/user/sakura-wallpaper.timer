@@ -1,0 +1,9 @@
+[Unit]
+Description=Sakura: change the wallpaper every 30 minutes (toggle in the wallpaper picker)
+
+[Timer]
+OnActiveSec=30min
+OnUnitActiveSec=30min
+
+[Install]
+WantedBy=timers.target

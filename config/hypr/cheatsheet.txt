@@ -6,9 +6,17 @@ SUPER + C                      color picker
 SUPER + V                      clipboard history
 SUPER + M                      system monitor (Resources/GPUs/Hardware)
 SUPER + F1                     keybind cheat sheet
-SUPER + N                      dismiss notification
-SUPER + SHIFT + N              restore notification
-SUPER + CTRL + N               dismiss all notifications
+SUPER + N                      control centre (quick settings + notifications)
+SUPER + SHIFT + N              toggle do not disturb
+SUPER + CTRL + N               clear all notifications
+SUPER + SHIFT + W              wallpaper picker
+SUPER + ALT + W                next wallpaper
+SUPER + ALT + F                fan profile: silent / balanced / performance
+SUPER + ALT + B                Cooler Boost on/off
+SUPER + ALT + K                keyboard backlight on/off
+XF86KbdBrightnessUp            keyboard backlight up
+XF86KbdBrightnessDown          keyboard backlight down
+XF86KbdLightOnOff              keyboard backlight on/off
 SUPER + Q                      close window
 SUPER + SHIFT + Q              kill window process
 SUPER + F                      fullscreen
@@ -70,17 +78,10 @@ SUPER + bracketright           next tab
 SUPER + CTRL + G               move window out of group
 SUPER + S                      toggle scratchpad
 SUPER + SHIFT + S              send window to scratchpad
-SUPER + R                      resize mode
-Left                           [resize] resize
-H                              [resize] resize
-Right                          [resize] resize
-L                              [resize] resize
-Up                             [resize] resize
-K                              [resize] resize
-Down                           [resize] resize
-J                              [resize] resize
-Escape                         [resize] leave resize mode
-Return                         [resize] leave resize mode
+SUPER + minus                  narrower window
+SUPER + equal                  wider window
+SUPER + SHIFT + minus          shorter window
+SUPER + SHIFT + equal          taller window
 SUPER + L                      lock screen
 SUPER + Escape                 power menu
 SUPER + SHIFT + R              reload config

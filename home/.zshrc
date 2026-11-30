@@ -67,3 +67,11 @@ for _p in \
 done
 unset _p
 ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=#6e6a86"
+
+# Greeting: fastfetch + GitHub avatar in the wallpaper palette. Only in an
+# interactive zsh that kitty started directly (not in the SUPER+M monitor,
+# `kitty -e ...` helpers, nested shells, ssh or tmux).
+if [[ -o interactive && "${TERM}" == xterm-kitty && "${SHLVL}" -le 1 \
+      && -z "${SAKURA_NO_FETCH:-}" && -z "${SSH_TTY:-}" && -z "${TMUX:-}" ]]; then
+  command -v sakura-fetch >/dev/null && sakura-fetch
+fi

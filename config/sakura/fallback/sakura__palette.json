@@ -1,0 +1,22 @@
+{
+  "image": "@HOME@/.config/hypr/wallpapers/01-sakura-torii.png",
+  "primary": "#f7b1de",
+  "on_primary": "#4f1e42",
+  "primary_container": "#69345a",
+  "on_primary_container": "#ffd8ee",
+  "primary_fixed_dim": "#f7b1de",
+  "secondary": "#ddbecf",
+  "tertiary": "#f4b9a0",
+  "surface": "#181215",
+  "surface_dim": "#181215",
+  "surface_container_low": "#201a1e",
+  "surface_container": "#251e22",
+  "surface_container_high": "#2f282c",
+  "surface_container_highest": "#3b3337",
+  "on_surface": "#eddfe4",
+  "on_surface_variant": "#d3c2ca",
+  "outline": "#9b8d94",
+  "outline_variant": "#4f444a",
+  "error": "#ffb4ab",
+  "shadow": "#000000"
+}

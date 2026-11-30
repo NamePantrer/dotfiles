@@ -1,6 +1,6 @@
 -- ╭────────────────────────────────────────────────────────────────╮
--- │  桜 Sakura — Hyprland 0.57+ (Lua only; hyprland.conf is no      │
--- │  longer read). Rosé Pine + petal pink #f5c2d8.                  │
+-- │  Sakura v2 - Hyprland 0.57+ (Lua only; hyprland.conf is no      │
+-- │  longer read). Colours come from the wallpaper (matugen).       │
 -- │  Wiki (0.57.0): https://wiki.hypr.land/0.57.0/                  │
 -- ╰────────────────────────────────────────────────────────────────╯
 
@@ -10,27 +10,34 @@ local scripts     = hyprDir .. "/scripts"
 local terminal    = "kitty"
 local fileManager = "thunar"
 local browser     = "firefox"
-local menu        = "pkill -x wofi || wofi --show drun"
+local menu        = hyprDir .. "/scripts/launcher.sh"
 local monitorApp  = scripts .. "/monitor.sh"
 local mainMod     = "SUPER"
 
--- Rosé Pine + sakura palette
+-- Palette: ~/.config/hypr/colors.lua is written by matugen (sakura-theme)
+-- every time the wallpaper changes, then `hyprctl reload` re-reads it.
+-- The table below is only the fallback for the very first start.
 local c = {
-    base    = "rgba(191724ff)",
-    surface = "rgba(1f1d2eff)",
-    overlay = "rgba(26233aff)",
-    muted   = "rgba(6e6a86ff)",
-    subtle  = "rgba(908caaff)",
-    text    = "rgba(e0def4ff)",
-    love    = "rgba(eb6f92ff)",
-    gold    = "rgba(f6c177ff)",
-    rose    = "rgba(ebbcbaff)",
-    pine    = "rgba(31748fff)",
-    foam    = "rgba(9ccfd8ff)",
-    iris    = "rgba(c4a7e7ff)",
-    hlmed   = "rgba(403d52ff)",
-    sakura  = "rgba(f5c2d8ff)",
+    primary   = "rgba(f7b1deff)",
+    primary_d = "rgba(e0a0c8ff)",
+    outline   = "rgba(504349cc)",
+    surface   = "rgba(181215ff)",
+    container = "rgba(2f2829e6)",
+    text      = "rgba(eddfe4ff)",
+    subtle    = "rgba(d4c2caff)",
+    shadow    = "rgba(00000040)",
+    error     = "rgba(ffb4abff)",
+    bg        = "rgb(181215)",
 }
+do
+    local ok, chunk = pcall(loadfile, hyprDir .. "/colors.lua")
+    if ok and chunk then
+        local ok2, pal = pcall(chunk)
+        if ok2 and type(pal) == "table" then
+            for k, v in pairs(pal) do c[k] = v end
+        end
+    end
+end
 
 -----------------
 ---- MONITOR ----
@@ -38,6 +45,14 @@ local c = {
 -- Any monitor: preferred mode, auto position, auto scale.
 -- Pin the laptop panel to a mode if you like, e.g.:
 -- hl.monitor({ output = "eDP-1", mode = "1920x1080@144", position = "0x0", scale = 1 })
+-- Laptop panel (MSI, 1920x1080): native mode, scale 1 = sharp text and no
+-- fractional-scaling blur in XWayland apps.
+hl.monitor({
+    output   = "eDP-1",
+    mode     = "preferred",
+    position = "0x0",
+    scale    = 1,
+})
 hl.monitor({
     output   = "",
     mode     = "preferred",
@@ -85,6 +100,11 @@ hl.env("QT_QPA_PLATFORM", "wayland;xcb")
 hl.env("QT_QPA_PLATFORMTHEME", "qt5ct:qt6ct")  -- Qt5 apps load qt5ct, Qt6 apps fall back to qt6ct
 hl.env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")
 hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
+-- Scaling: Hyprland scales the outputs; toolkits must not scale a second time.
+hl.env("GDK_SCALE", "1")
+hl.env("GDK_DPI_SCALE", "1")
+hl.env("QT_SCALE_FACTOR", "1")
+hl.env("QT_ENABLE_HIGHDPI_SCALING", "1")
 hl.env("SDL_VIDEODRIVER", "wayland,x11")
 hl.env("CLUTTER_BACKEND", "wayland")
 hl.env("MOZ_ENABLE_WAYLAND", "1")
@@ -97,14 +117,10 @@ hl.env("VDPAU_DRIVER", "radeonsi")
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function()
-    hl.exec_cmd(scripts .. "/theme-apply.sh")
-    hl.exec_cmd("hyprpaper")
-    hl.exec_cmd("waybar")
-    hl.exec_cmd("mako")
+    -- wallpaper + palette first, then bar, notifications, OSD and the desktop clock
+    hl.exec_cmd(scripts .. "/autostart.sh")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("systemctl --user start hyprpolkitagent.service")
-    hl.exec_cmd("nm-applet --indicator")
-    hl.exec_cmd("blueman-applet")
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
 end)
@@ -118,10 +134,11 @@ hl.config({
         gaps_out         = 14,
         border_size      = 2,
         col = {
-            active_border         = { colors = { c.sakura, c.love, c.iris }, angle = 45 },
-            inactive_border       = "rgba(26233acc)",
-            nogroup_border        = "rgba(403d52cc)",
-            nogroup_border_active = { colors = { c.gold, c.rose }, angle = 45 },
+            -- one colour family: solid accent for the focused window, quiet outline otherwise
+            active_border         = c.primary,
+            inactive_border       = c.outline,
+            nogroup_border        = c.outline,
+            nogroup_border_active = c.primary_d,
         },
         resize_on_border = true,
         allow_tearing    = false,
@@ -133,18 +150,18 @@ hl.config({
     },
 
     decoration = {
-        rounding         = 16,
+        rounding         = 14,
         rounding_power   = 2.4,
         active_opacity   = 1.0,
-        inactive_opacity = 0.94,
+        inactive_opacity = 0.96,
         dim_special      = 0.25,
         shadow = {
             enabled        = true,
-            range          = 18,
-            render_power   = 3,
-            offset         = { 0, 4 },
-            color          = "rgba(eb6f9233)",   -- warm petal glow, not pure black
-            color_inactive = "rgba(11101866)",
+            range          = 10,
+            render_power   = 4,
+            offset         = { 0, 3 },
+            color          = c.shadow,           -- soft neutral shadow, no coloured glow
+            color_inactive = "rgba(00000018)",
         },
         blur = {
             enabled    = true,
@@ -162,10 +179,10 @@ hl.config({
     -- Groups = tabs: soft pill-shaped tab bar on top of grouped windows
     group = {
         col = {
-            border_active          = { colors = { c.sakura, c.love }, angle = 45 },
-            border_inactive        = "rgba(403d52cc)",
-            border_locked_active   = { colors = { c.gold, c.love }, angle = 45 },
-            border_locked_inactive = "rgba(6e6a86cc)",
+            border_active          = c.primary,
+            border_inactive        = c.outline,
+            border_locked_active   = c.primary_d,
+            border_locked_inactive = c.outline,
         },
         groupbar = {
             enabled                   = true,
@@ -182,13 +199,13 @@ hl.config({
             gaps_in                   = 4,
             gaps_out                  = 4,
             keep_upper_gap            = false,
-            text_color                = c.base,
+            text_color                = c.surface,
             text_color_inactive       = c.subtle,
             col = {
-                active          = c.sakura,
-                inactive        = "rgba(26233ae6)",
-                locked_active   = c.gold,
-                locked_inactive = "rgba(403d52e6)",
+                active          = c.primary,
+                inactive        = c.container,
+                locked_active   = c.primary_d,
+                locked_inactive = c.container,
             },
         },
     },
@@ -210,7 +227,11 @@ hl.config({
         force_default_wallpaper  = 0,
         disable_hyprland_logo    = true,
         disable_splash_rendering = true,
-        background_color         = "rgb(191724)",
+        background_color         = c.bg,
+        -- tiled windows keep the min/max size the app asks for, so apps never
+        -- end up squeezed below the size they need
+        size_limits_tiled        = true,
+        disable_scale_notification = true,
         focus_on_activate        = true,
         animate_manual_resizes   = true,
         enable_swallow           = true,
@@ -307,10 +328,22 @@ hl.bind(mainMod .. " + V",      hl.dsp.exec_cmd(scripts .. "/clipboard.sh"),  { 
 hl.bind(mainMod .. " + M",      hl.dsp.exec_cmd(monitorApp),                  { description = "system monitor (Resources/GPUs/Hardware)" })
 hl.bind(mainMod .. " + F1",     hl.dsp.exec_cmd(scripts .. "/cheatsheet.sh"), { description = "keybind cheat sheet" })
 
--- Notifications (mako)
-hl.bind(mainMod .. " + N",         hl.dsp.exec_cmd("makoctl dismiss"),       { description = "dismiss notification" })
-hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("makoctl restore"),       { description = "restore notification" })
-hl.bind(mainMod .. " + CTRL + N",  hl.dsp.exec_cmd("makoctl dismiss --all"), { description = "dismiss all notifications" })
+-- Notifications + quick settings (swaync)
+hl.bind(mainMod .. " + N",         hl.dsp.exec_cmd("swaync-client -t -sw"), { description = "control centre (quick settings + notifications)" })
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("swaync-client -d -sw"), { description = "toggle do not disturb" })
+hl.bind(mainMod .. " + CTRL + N",  hl.dsp.exec_cmd("swaync-client -C -sw"), { description = "clear all notifications" })
+
+-- Wallpaper + palette (everything recolours from the picture)
+hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("sakura-theme pick"), { description = "wallpaper picker" })
+hl.bind(mainMod .. " + ALT + W",   hl.dsp.exec_cmd("sakura-theme next"), { description = "next wallpaper" })
+
+-- MSI fans (msi-ec) and keyboard light
+hl.bind(mainMod .. " + ALT + F", hl.dsp.exec_cmd(scripts .. "/msi-fan.sh cycle"),        { description = "fan profile: silent / balanced / performance" })
+hl.bind(mainMod .. " + ALT + B", hl.dsp.exec_cmd(scripts .. "/msi-fan.sh boost toggle"), { description = "Cooler Boost on/off" })
+hl.bind(mainMod .. " + ALT + K", hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh toggle"), { description = "keyboard backlight on/off" })
+hl.bind("XF86KbdBrightnessUp",   hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh up"),     { locked = true, repeating = true, description = "keyboard backlight up" })
+hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh down"),   { locked = true, repeating = true, description = "keyboard backlight down" })
+hl.bind("XF86KbdLightOnOff",     hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh toggle"), { locked = true, description = "keyboard backlight on/off" })
 
 -- Windows
 hl.bind(mainMod .. " + Q",         hl.dsp.window.close(),                                                { description = "close window" })
@@ -365,24 +398,14 @@ hl.bind(mainMod .. " + CTRL + G",     hl.dsp.window.move({ out_of_group = true }
 hl.bind(mainMod .. " + S",         hl.dsp.workspace.toggle_special("scratch"),            { description = "toggle scratchpad" })
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:scratch" }), { description = "send window to scratchpad" })
 
--- Resize mode: SUPER+R, then arrows / hjkl; Enter or Esc leaves
-hl.bind(mainMod .. " + R", hl.dsp.submap("resize"), { description = "resize mode" })
-hl.define_submap("resize", function()
-    local step = 40
-    local rs = {
-        { keys = { "Left",  "H" }, x = -step, y = 0 },
-        { keys = { "Right", "L" }, x = step,  y = 0 },
-        { keys = { "Up",    "K" }, x = 0,     y = -step },
-        { keys = { "Down",  "J" }, x = 0,     y = step },
-    }
-    for _, r in ipairs(rs) do
-        for _, k in ipairs(r.keys) do
-            hl.bind(k, hl.dsp.window.resize({ x = r.x, y = r.y, relative = true }), { repeating = true, description = "resize" })
-        end
-    end
-    hl.bind("Escape", hl.dsp.submap("reset"), { description = "leave resize mode" })
-    hl.bind("Return", hl.dsp.submap("reset"), { description = "leave resize mode" })
-end)
+-- Resize from the keyboard: SUPER + minus / equal (width), SUPER+SHIFT + minus / equal (height).
+-- No resize submap on purpose: a forgotten "resize mode" turned plain arrows / hjkl
+-- typed in the browser into window resizes. Every bind here needs SUPER held
+-- (scripts/check-keybind-conflicts.py enforces that); SUPER + right drag also resizes.
+hl.bind(mainMod .. " + minus",         hl.dsp.window.resize({ x = -40, y = 0, relative = true }), { repeating = true, description = "narrower window" })
+hl.bind(mainMod .. " + equal",         hl.dsp.window.resize({ x = 40,  y = 0, relative = true }), { repeating = true, description = "wider window" })
+hl.bind(mainMod .. " + SHIFT + minus", hl.dsp.window.resize({ x = 0, y = -40, relative = true }), { repeating = true, description = "shorter window" })
+hl.bind(mainMod .. " + SHIFT + equal", hl.dsp.window.resize({ x = 0, y = 40,  relative = true }), { repeating = true, description = "taller window" })
 
 -- Session
 hl.bind(mainMod .. " + L",         hl.dsp.exec_cmd("loginctl lock-session"),   { description = "lock screen" })
@@ -399,12 +422,13 @@ hl.bind(mainMod .. " + ALT + Print",   hl.dsp.exec_cmd(scripts .. "/screenshot.s
 hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), { description = "switch US/RU layout" })
 
 -- Media, volume, brightness (also work on the lock screen)
-hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true, description = "volume up" })
-hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      { locked = true, repeating = true, description = "volume down" })
-hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true, description = "mute" })
-hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   { locked = true, description = "mute microphone" })
-hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"),                  { locked = true, repeating = true, description = "brightness up" })
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"),                  { locked = true, repeating = true, description = "brightness down" })
+-- (swayosd draws the palette-coloured OSD pill)
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume raise --max-volume 100"), { locked = true, repeating = true, description = "volume up" })
+hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume lower"),       { locked = true, repeating = true, description = "volume down" })
+hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), { locked = true, description = "mute" })
+hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"),  { locked = true, description = "mute microphone" })
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("swayosd-client --brightness raise"),          { locked = true, repeating = true, description = "brightness up" })
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("swayosd-client --brightness lower"),          { locked = true, repeating = true, description = "brightness down" })
 hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),       { locked = true, description = "next track" })
 hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),   { locked = true, description = "previous track" })
 hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"), { locked = true, description = "play/pause" })
@@ -425,18 +449,62 @@ hl.window_rule({
     no_focus = true,
 })
 
--- Small utilities float, centered
+-- WINDOW SIZING
+-- Rule of thumb: never force a size on normal apps (that is what made apps
+-- complain about a "required width/height"). Only small utilities, dialogs and
+-- pickers float, and they get a comfortable size plus a minimum they cannot
+-- shrink below. misc.size_limits_tiled keeps app minimums in tiling too.
+
+-- Settings-style utilities: float, centered, roomy, never smaller than 640x420
 hl.window_rule({
     name  = "float-utilities",
-    match = { class = "^(nmtui|pavucontrol|org.pulseaudio.pavucontrol|blueman-manager|nm-connection-editor|nwg-look|qt5ct|qt6ct|mcontrolcenter|MControlCenter|xdg-desktop-portal-gtk|org.gnome.FileRoller|file-roller)$" },
-    float  = true,
-    center = true,
-    size   = { "monitor_w * 0.5", "monitor_h * 0.6" },
+    match = { class = "^(nmtui|pavucontrol|org.pulseaudio.pavucontrol|blueman-manager|nm-connection-editor|nwg-look|qt5ct|qt6ct|mcontrolcenter|MControlCenter|org.gnome.FileRoller|file-roller|com.saivert.pwvucontrol|io.missioncenter.MissionCenter)$" },
+    float    = true,
+    center   = true,
+    size     = { "monitor_w * 0.46", "monitor_h * 0.58" },
+    min_size = { 640, 420 },
 })
 
+-- File pickers (GTK portal, KDE dialog, Electron/Chromium) and other dialogs
+hl.window_rule({
+    name  = "float-file-pickers",
+    match = { class = "^(xdg-desktop-portal-gtk|xdg-desktop-portal-kde|org.freedesktop.impl.portal.desktop.kde|kdialog|zenity|org.gnome.Zenity)$" },
+    float    = true,
+    center   = true,
+    size     = { "monitor_w * 0.55", "monitor_h * 0.65" },
+    min_size = { 720, 480 },
+})
 hl.window_rule({
     name  = "float-dialogs",
-    match = { title = "^(Open File|Save File|Open Folder|Choose Files|Save As|File Upload)(.*)$" },
+    match = { title = "^(Open File|Open Files|Save File|Open Folder|Select Folder|Choose Files|Save As|File Upload|Select a File|Choose a file|Export|Import|Preferences|Properties)(.*)$" },
+    float    = true,
+    center   = true,
+    min_size = { 560, 360 },
+})
+-- Modal dialogs (xdg-dialog / transient): float centered over their parent
+hl.window_rule({
+    name  = "float-modal",
+    match = { modal = true },
+    float  = true,
+    center = true,
+})
+-- Polkit / password prompts, Steam's small windows, Firefox/Thunderbird pop-ups
+hl.window_rule({
+    name  = "float-prompts",
+    match = { class = "^(hyprpolkitagent|org.hyprland.hyprpolkitagent|polkit-gnome-authentication-agent-1|gcr-prompter|pinentry-.*)$" },
+    float  = true,
+    center = true,
+    pin    = true,
+})
+hl.window_rule({
+    name  = "steam-small-windows",
+    match = { class = "^(steam)$", title = "^(Friends List|Steam Settings|Steam - News.*|Special Offers)$" },
+    float  = true,
+    center = true,
+})
+hl.window_rule({
+    name  = "browser-popups",
+    match = { class = "^(firefox|thunderbird|chromium|google-chrome)$", title = "^(Library|About Mozilla Firefox|Extension:.*|Sign in.*)$" },
     float  = true,
     center = true,
 })
@@ -445,9 +513,10 @@ hl.window_rule({
 hl.window_rule({
     name  = "sakura-monitor",
     match = { class = "^(sakura-monitor)$" },
-    float  = true,
-    center = true,
-    size   = { "monitor_w * 0.7", "monitor_h * 0.7" },
+    float    = true,
+    center   = true,
+    size     = { "monitor_w * 0.62", "monitor_h * 0.72" },
+    min_size = { 900, 560 },          -- btop's smallest layout always fits
     persistent_size = true,
 })
 
@@ -489,9 +558,12 @@ hl.window_rule({
 })
 
 -- Layers: blur behind the bar, launcher and notifications
-hl.layer_rule({ name = "blur-waybar",       match = { namespace = "waybar" },        blur = true, ignore_alpha = 0.3 })
-hl.layer_rule({ name = "blur-wofi",         match = { namespace = "wofi" },          blur = true, ignore_alpha = 0.3, dim_around = true })
-hl.layer_rule({ name = "blur-mako",         match = { namespace = "notifications" }, blur = true, ignore_alpha = 0.3 })
+hl.layer_rule({ name = "blur-waybar",       match = { namespace = "waybar" },                     blur = true, ignore_alpha = 0.3 })
+hl.layer_rule({ name = "blur-rofi",         match = { namespace = "rofi" },                       blur = true, ignore_alpha = 0.3, dim_around = true })
+hl.layer_rule({ name = "blur-swaync-cc",    match = { namespace = "swaync-control-center" },      blur = true, ignore_alpha = 0.3 })
+hl.layer_rule({ name = "blur-swaync-popup", match = { namespace = "swaync-notification-window" }, blur = true, ignore_alpha = 0.3 })
+hl.layer_rule({ name = "blur-osd",          match = { namespace = "swayosd" },                    blur = true, ignore_alpha = 0.3 })
+hl.layer_rule({ name = "clock-fade",        match = { namespace = "sakura-clock" },               animation = "fade" })
 hl.layer_rule({ name = "no-anim-selection", match = { namespace = "selection" },     no_anim = true })
 
 -- Permissions (only enforced if you enable ecosystem.enforce_permissions)

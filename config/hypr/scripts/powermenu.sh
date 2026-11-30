@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Power menu (SUPER+Escape) on wofi
+# Power menu (SUPER+Escape) on rofi, thin mono glyphs.
 set -euo pipefail
-
+pkill -x rofi && exit 0
 choice="$(printf '%s\n' \
-  "  Lock" \
+  "󰌾  Lock" \
   "󰤄  Suspend" \
   "󰍃  Log out" \
-  "  Reboot" \
-  "  Shut down" \
-  | wofi --dmenu --insensitive --prompt 'Power' --width 320 --lines 5 --cache-file /dev/null || true)"
-
+  "󰑓  Reboot" \
+  "󰐥  Shut down" \
+  | rofi -dmenu -i -p '󰐥' -theme "${HOME}/.config/rofi/menu.rasi" -mesg "$(uptime -p | sed 's/^up /Uptime: /')" || true)"
 case "${choice}" in
   *Lock)    loginctl lock-session ;;
   *Suspend) systemctl suspend ;;

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Sakura v2 greeter launcher (run by greetd as the "greeter" user).
+# cage = minimal kiosk compositor; it renders on the Radeon iGPU only, so the
+# sleeping RTX 4060 is never woken up at the login screen.
+dir=/var/lib/sakura-greeter
+style=/etc/greetd/regreet.css
+[ -r "$dir/regreet.css" ] && style="$dir/regreet.css"
+[ -e /dev/dri/sakura-igpu ] && export WLR_DRM_DEVICES=/dev/dri/sakura-igpu
+export XCURSOR_THEME=BreezeX-RosePine-Linux XCURSOR_SIZE=24
+export GTK_USE_PORTAL=0 GDK_DEBUG=no-portals
+if command -v cage >/dev/null 2>&1 && command -v regreet >/dev/null 2>&1; then
+  exec cage -s -m last -- regreet --style "$style"
+fi
+# fallback: text greeter on a cleared console
+printf '\033[2J\033[H'
+exec tuigreet --cmd start-hyprland --time --remember --remember-user-session --asterisks

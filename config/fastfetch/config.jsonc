@@ -1,34 +1,27 @@
-// 桜 Sakura - fastfetch
+// Sakura v2 - fastfetch greeting (sakura-fetch passes the logo and palette colours)
+// Free resources first: RAM, disk, CPU / GPU load + temperature, battery, uptime.
 {
   "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
-  "logo": {
-    "source": "arch_small",
-    "color": { "1": "38;2;245;194;216", "2": "38;2;235;111;146" },
-    "padding": { "top": 1, "left": 2, "right": 3 }
-  },
+  "logo": { "type": "none", "padding": { "left": 2, "right": 3 } },
   "display": {
     "separator": "  ",
-    "color": { "keys": "38;2;245;194;216", "title": "38;2;235;111;146" },
-    "key": { "width": 10 }
+    "key": { "width": 8 },
+    "bar": { "charElapsed": "━", "charTotal": "━", "borderLeft": "", "borderRight": "", "width": 12 },
+    "percent": { "type": 9 }
   },
   "modules": [
-    { "type": "title", "format": "{user-name}@{host-name}" },
-    { "type": "custom", "format": "\u001b[38;2;110;106;134m─────────── 桜 ───────────" },
-    { "type": "os",       "key": "  os" },
-    { "type": "host",     "key": "  host" },
-    { "type": "kernel",   "key": "  kernel" },
-    { "type": "uptime",   "key": "  uptime" },
-    { "type": "packages", "key": "  pkgs" },
-    { "type": "wm",       "key": "  wm" },
-    { "type": "terminal", "key": "  term" },
-    { "type": "shell",    "key": "  shell" },
-    { "type": "cpu",      "key": "  cpu", "temp": true },
-    // detectionMethod "pci" reads sysfs only, so the sleeping RTX 4060 stays asleep
-    { "type": "gpu",      "key": "  gpu", "detectionMethod": "pci", "hideType": "none" },
-    { "type": "memory",   "key": "  mem" },
-    { "type": "disk",     "key": "  disk", "folders": "/" },
-    { "type": "battery",  "key": "  bat" },
+    { "type": "title", "format": "TBOPOlllOK  {#2}{user-name}@{host-name}" },
     { "type": "custom", "format": "" },
-    { "type": "colors", "symbol": "circle", "paddingLeft": 2 }
+    { "type": "command", "key": "󰍛 ram", "text": "awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{printf \"%.1f GiB free of %.1f GiB\", a/1048576, t/1048576}' /proc/meminfo" },
+    { "type": "command", "key": "󰋊 disk", "text": "df -h --output=avail,size / | awk 'NR==2{print $1\" free of \"$2}'" },
+    { "type": "cpuusage", "key": "󰻠 cpu", "format": "{avg}" },
+    { "type": "cpu", "key": "󰔏 temp", "format": "{temperature}", "temp": true },
+    // AMD iGPU load from sysfs; never touches the sleeping RTX 4060
+    { "type": "command", "key": "󰢮 gpu", "text": "for d in /sys/class/drm/card*/device/gpu_busy_percent; do [ -r \"$d\" ] && { echo \"$(cat \"$d\")% (Radeon iGPU)\"; break; }; done; true" },
+    { "type": "battery", "key": "󰁹 bat" },
+    { "type": "uptime", "key": "󰔟 up" },
+    { "type": "custom", "format": "" },
+    // palette swatches straight from palette.json (terminal colours 0-7 are too alike)
+    { "type": "command", "key": " ", "text": "sakura-fetch --swatches" }
   ]
 }

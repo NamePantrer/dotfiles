@@ -9,12 +9,15 @@ mesa vulkan-radeon vulkan-icd-loader libva-utils mesa-utils vulkan-tools
 nvidia-open nvidia-utils nvidia-settings nvidia-prime
 
 # Hyprland desktop
-hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk hyprpaper hyprlock hypridle
+hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk hyprlock hypridle
 hyprpolkitagent hyprpicker hyprland-guiutils hyprcursor
-waybar wofi kitty mako libnotify grim slurp satty wl-clipboard cliphist
+waybar rofi kitty swaync swayosd libnotify grim slurp satty wl-clipboard cliphist
 
-# Login screen
-greetd greetd-tuigreet kbd
+# Wallpaper + palette (pixel-art wallpapers, matugen colours, desktop clock)
+awww matugen imagemagick python-pillow python-gobject python-cairo gtk-layer-shell
+
+# Login screen: ReGreet (GTK4) in the cage kiosk compositor; tuigreet = fallback
+greetd greetd-regreet cage greetd-tuigreet kbd
 
 # Audio, brightness, network, bluetooth, power
 brightnessctl playerctl pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack
@@ -22,13 +25,14 @@ pavucontrol alsa-utils
 networkmanager network-manager-applet bluez bluez-utils blueman power-profiles-daemon
 
 # Hardware monitoring (Sakura Monitor: btop / nvtop / sakura-sysinfo)
-lm_sensors nvtop rocm-smi-lib lsof pciutils usbutils
+lm_sensors nvtop rocm-smi-lib lsof pciutils usbutils dmidecode
 
 # Apps
 thunar gvfs tumbler thunar-archive-plugin file-roller firefox
 
 # Fonts
 ttf-jetbrains-mono-nerd ttf-ibmplex-mono-nerd ttf-nerd-fonts-symbols inter-font ttf-ibm-plex
+ttf-material-symbols-variable ttf-terminus-nerd
 noto-fonts noto-fonts-cjk noto-fonts-emoji adobe-source-han-sans-jp-fonts
 
 # Shell and CLI tools

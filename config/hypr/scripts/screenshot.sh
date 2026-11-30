@@ -8,8 +8,11 @@ dir="${XDG_PICTURES_DIR:-${HOME}/Pictures}/Screenshots"
 mkdir -p "${dir}"
 file="${dir}/$(date +%Y-%m-%d_%H-%M-%S).png"
 
-# Selection frame in Sakura colors
-slurp_args=(-d -b '191724aa' -c 'f5c2d8ff' -s 'eb6f9222' -w 2)
+# Selection frame in the current wallpaper palette (fallback: neutral)
+pal="${HOME}/.config/sakura/palette.json"
+accent="$(jq -r '.primary // "#e0e0e0"' "${pal}" 2>/dev/null | tr -d '#')" || accent=e0e0e0
+shade="$(jq -r '.surface // "#101010"' "${pal}" 2>/dev/null | tr -d '#')" || shade=101010
+slurp_args=(-d -b "${shade}99" -c "${accent}ff" -s "${accent}1a" -w 2)
 
 notify() {
   notify-send -a "screenshot" -i "${file}" "Screenshot" "$1" || true

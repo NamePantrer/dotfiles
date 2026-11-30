@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# sakura-fetch - greeting for interactive kitty shells (called from ~/.zshrc).
+# fastfetch with the GitHub avatar as half-block art in the wallpaper palette;
+# plain text header when the avatar or Pillow is missing.
+set -uo pipefail
+command -v fastfetch >/dev/null || exit 0
+art="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura/avatar.txt"
+pal="${HOME}/.config/sakura/palette.json"
+[[ -s "${art}" ]] || sakura-avatar >/dev/null 2>&1 || true
+
+ansi() {   # "#rrggbb" -> "38;2;r;g;b"
+  local h="${1#\#}"
+  printf '38;2;%d;%d;%d' "0x${h:0:2}" "0x${h:2:2}" "0x${h:4:2}"
+}
+if [[ "${1:-}" == "--swatches" ]]; then   # one row of palette swatches for fastfetch
+  if ! command -v jq >/dev/null || [[ ! -r "${pal}" ]]; then exit 0; fi
+  for k in primary secondary tertiary primary_container outline surface_container_highest; do
+    printf '\e[%sm━━━\e[0m ' "$(ansi "$(jq -r ".${k}" "${pal}")")"
+  done
+  exit 0
+fi
+key="38;2;247;177;222"; title="$key"; out="38;2;237;223;228"
+if command -v jq >/dev/null && [[ -r "${pal}" ]]; then
+  key="$(ansi "$(jq -r .primary "${pal}")")"
+  title="$(ansi "$(jq -r .primary "${pal}")")"
+  out="$(ansi "$(jq -r .on_surface "${pal}")")"
+fi
+args=(--color-keys "${key}" --color-title "${title}" --color-output "${out}")
+if [[ -s "${art}" ]]; then
+  fastfetch "${args[@]}" --logo-type file-raw --logo "${art}" --logo-width 32 --logo-height 16 --logo-padding-top 1
+else
+  fastfetch "${args[@]}" --logo-type none
+fi

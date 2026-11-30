@@ -1,0 +1,27 @@
+/* Sakura v2 OSD (swayosd) - flat pill, primary progress, follows the wallpaper. */
+@import "colors.css";
+
+window#osd {
+    background: @panel_bg;
+    border: 1px solid alpha(@outline_variant, 0.6);
+    border-radius: 99px;
+    padding: 10px 18px;
+}
+window#osd #container { margin: 4px; }
+window#osd image, window#osd label { color: @on_surface; }
+window#osd progressbar, window#osd segmentedprogress {
+    min-height: 8px;
+    min-width: 220px;
+    border-radius: 99px;
+    background: transparent;
+}
+window#osd trough, window#osd segment {
+    min-height: 8px;
+    border-radius: 99px;
+    background: @surface_container_highest;
+}
+window#osd progress, window#osd segment.active {
+    min-height: 8px;
+    border-radius: 99px;
+    background: @primary;
+}

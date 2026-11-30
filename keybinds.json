@@ -16,7 +16,7 @@
         "SUPER"
       ],
       "key": "Space",
-      "action": "exec_cmd pkill -x wofi || wofi --show drun",
+      "action": "exec_cmd ~/.config/hypr/scripts/launcher.sh",
       "note": "app launcher"
     },
     {
@@ -79,8 +79,8 @@
         "SUPER"
       ],
       "key": "N",
-      "action": "exec_cmd makoctl dismiss",
-      "note": "dismiss notification"
+      "action": "exec_cmd swaync-client -t -sw",
+      "note": "control centre (quick settings + notifications)"
     },
     {
       "submap": "default",
@@ -89,8 +89,8 @@
         "SHIFT"
       ],
       "key": "N",
-      "action": "exec_cmd makoctl restore",
-      "note": "restore notification"
+      "action": "exec_cmd swaync-client -d -sw",
+      "note": "toggle do not disturb"
     },
     {
       "submap": "default",
@@ -99,8 +99,79 @@
         "CTRL"
       ],
       "key": "N",
-      "action": "exec_cmd makoctl dismiss --all",
-      "note": "dismiss all notifications"
+      "action": "exec_cmd swaync-client -C -sw",
+      "note": "clear all notifications"
+    },
+    {
+      "submap": "default",
+      "mods": [
+        "SUPER",
+        "SHIFT"
+      ],
+      "key": "W",
+      "action": "exec_cmd sakura-theme pick",
+      "note": "wallpaper picker"
+    },
+    {
+      "submap": "default",
+      "mods": [
+        "SUPER",
+        "ALT"
+      ],
+      "key": "W",
+      "action": "exec_cmd sakura-theme next",
+      "note": "next wallpaper"
+    },
+    {
+      "submap": "default",
+      "mods": [
+        "SUPER",
+        "ALT"
+      ],
+      "key": "F",
+      "action": "exec_cmd ~/.config/hypr/scripts/msi-fan.sh cycle",
+      "note": "fan profile: silent / balanced / performance"
+    },
+    {
+      "submap": "default",
+      "mods": [
+        "SUPER",
+        "ALT"
+      ],
+      "key": "B",
+      "action": "exec_cmd ~/.config/hypr/scripts/msi-fan.sh boost toggle",
+      "note": "Cooler Boost on/off"
+    },
+    {
+      "submap": "default",
+      "mods": [
+        "SUPER",
+        "ALT"
+      ],
+      "key": "K",
+      "action": "exec_cmd ~/.config/hypr/scripts/kbd-backlight.sh toggle",
+      "note": "keyboard backlight on/off"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86KbdBrightnessUp",
+      "action": "exec_cmd ~/.config/hypr/scripts/kbd-backlight.sh up",
+      "note": "keyboard backlight up"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86KbdBrightnessDown",
+      "action": "exec_cmd ~/.config/hypr/scripts/kbd-backlight.sh down",
+      "note": "keyboard backlight down"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86KbdLightOnOff",
+      "action": "exec_cmd ~/.config/hypr/scripts/kbd-backlight.sh toggle",
+      "note": "keyboard backlight on/off"
     },
     {
       "submap": "default",
@@ -694,79 +765,38 @@
       "mods": [
         "SUPER"
       ],
-      "key": "R",
-      "action": "submap resize",
-      "note": "resize mode"
-    },
-    {
-      "submap": "resize",
-      "mods": [],
-      "key": "Left",
+      "key": "minus",
       "action": "window.resize relative=true x=-40 y=0",
-      "note": "resize"
+      "note": "narrower window"
     },
     {
-      "submap": "resize",
-      "mods": [],
-      "key": "H",
-      "action": "window.resize relative=true x=-40 y=0",
-      "note": "resize"
-    },
-    {
-      "submap": "resize",
-      "mods": [],
-      "key": "Right",
+      "submap": "default",
+      "mods": [
+        "SUPER"
+      ],
+      "key": "equal",
       "action": "window.resize relative=true x=40 y=0",
-      "note": "resize"
+      "note": "wider window"
     },
     {
-      "submap": "resize",
-      "mods": [],
-      "key": "L",
-      "action": "window.resize relative=true x=40 y=0",
-      "note": "resize"
-    },
-    {
-      "submap": "resize",
-      "mods": [],
-      "key": "Up",
+      "submap": "default",
+      "mods": [
+        "SUPER",
+        "SHIFT"
+      ],
+      "key": "minus",
       "action": "window.resize relative=true x=0 y=-40",
-      "note": "resize"
+      "note": "shorter window"
     },
     {
-      "submap": "resize",
-      "mods": [],
-      "key": "K",
-      "action": "window.resize relative=true x=0 y=-40",
-      "note": "resize"
-    },
-    {
-      "submap": "resize",
-      "mods": [],
-      "key": "Down",
+      "submap": "default",
+      "mods": [
+        "SUPER",
+        "SHIFT"
+      ],
+      "key": "equal",
       "action": "window.resize relative=true x=0 y=40",
-      "note": "resize"
-    },
-    {
-      "submap": "resize",
-      "mods": [],
-      "key": "J",
-      "action": "window.resize relative=true x=0 y=40",
-      "note": "resize"
-    },
-    {
-      "submap": "resize",
-      "mods": [],
-      "key": "Escape",
-      "action": "submap reset",
-      "note": "leave resize mode"
-    },
-    {
-      "submap": "resize",
-      "mods": [],
-      "key": "Return",
-      "action": "submap reset",
-      "note": "leave resize mode"
+      "note": "taller window"
     },
     {
       "submap": "default",
@@ -846,42 +876,42 @@
       "submap": "default",
       "mods": [],
       "key": "XF86AudioRaiseVolume",
-      "action": "exec_cmd wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+",
+      "action": "exec_cmd swayosd-client --output-volume raise --max-volume 100",
       "note": "volume up"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86AudioLowerVolume",
-      "action": "exec_cmd wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-",
+      "action": "exec_cmd swayosd-client --output-volume lower",
       "note": "volume down"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86AudioMute",
-      "action": "exec_cmd wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+      "action": "exec_cmd swayosd-client --output-volume mute-toggle",
       "note": "mute"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86AudioMicMute",
-      "action": "exec_cmd wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle",
+      "action": "exec_cmd swayosd-client --input-volume mute-toggle",
       "note": "mute microphone"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86MonBrightnessUp",
-      "action": "exec_cmd brightnessctl -e4 -n2 set 5%+",
+      "action": "exec_cmd swayosd-client --brightness raise",
       "note": "brightness up"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86MonBrightnessDown",
-      "action": "exec_cmd brightnessctl -e4 -n2 set 5%-",
+      "action": "exec_cmd swayosd-client --brightness lower",
       "note": "brightness down"
     },
     {

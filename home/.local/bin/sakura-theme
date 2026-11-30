@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+# sakura-theme - wallpaper + palette manager for the Sakura v2 desktop.
+#
+#   sakura-theme set FILE     show FILE (pixel-perfect, animated) and recolour everything
+#   sakura-theme next|prev    step through ~/.config/hypr/wallpapers
+#   sakura-theme random       random wallpaper (used by the rotation timer)
+#   sakura-theme pick         rofi grid picker with thumbnails (SUPER+W... see cheat sheet)
+#   sakura-theme rotate on|off|status   random wallpaper every 30 min (systemd user timer)
+#   sakura-theme restore      at login: last wallpaper, no animation
+#   sakura-theme init         make sure every generated colour file exists (fallback palette)
+#
+# Colours come from matugen (Material You, one colour family per wallpaper).
+set -euo pipefail
+
+WALL_DIR="${HOME}/.config/hypr/wallpapers"
+CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura"
+STATE="${CACHE}/wallpaper"
+FALLBACK="${HOME}/.config/sakura/fallback"
+GREETER_DIR="/var/lib/sakura-greeter"
+mkdir -p "${CACHE}"
+
+log() { printf 'sakura-theme: %s\n' "$*" >&2; }
+
+walls() {
+  find -L "${WALL_DIR}" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) | sort
+}
+
+current() { cat "${STATE}" 2>/dev/null || walls | head -n1; }
+
+# generated file -> fallback file (same base name inside config/sakura/fallback)
+GENERATED=(
+  "${HOME}/.config/sakura/palette.json"
+  "${HOME}/.config/waybar/colors.css"
+  "${HOME}/.config/swaync/colors.css"
+  "${HOME}/.config/swayosd/colors.css"
+  "${HOME}/.config/rofi/colors.rasi"
+  "${HOME}/.config/kitty/colors.conf"
+  "${HOME}/.config/hypr/colors.lua"
+  "${HOME}/.config/hypr/colors-hyprlock.conf"
+  "${HOME}/.config/btop/themes/sakura-auto.theme"
+  "${HOME}/.config/gtk-3.0/colors.css"
+  "${HOME}/.config/gtk-4.0/colors.css"
+  "${HOME}/.config/qt5ct/colors/sakura-auto.conf"
+  "${HOME}/.config/qt6ct/colors/sakura-auto.conf"
+  "${CACHE}/regreet.css"
+)
+
+fallback_name() {   # unique file name inside the fallback dir
+  local p="${1#"${HOME}"/}"; p="${p#.config/}"; p="${p#.cache/}"
+  printf '%s' "${p//\//__}"
+}
+
+render_swaync() {   # fill device names into the control-centre config, drop missing hardware
+  local tpl="${HOME}/.config/swaync/config.template.json" out="${HOME}/.config/swaync/config.json"
+  [[ -r "${tpl}" ]] || return 0
+  python3 - "${tpl}" "${out}" <<'PY'
+import glob, json, os, sys
+tpl, out = sys.argv[1], sys.argv[2]
+c = json.load(open(tpl))
+c.pop("_comment", None)
+bl = sorted(os.path.basename(p) for p in glob.glob("/sys/class/backlight/*"))
+kbd = sorted(os.path.basename(p) for p in glob.glob("/sys/class/leds/*kbd_backlight*"))
+has_ec = os.path.isdir("/sys/devices/platform/msi-ec")
+wc, widgets = c["widget-config"], c["widgets"]
+for key, found in (("backlight", bl), ("backlight#kbd", kbd)):
+    if found:
+        wc[key]["device"] = found[0]
+    else:
+        widgets.remove(key); wc.pop(key, None)
+acts = []
+for a in wc["buttons-grid"]["actions"]:
+    if a.pop("requires", None) == "msi-ec" and not has_ec:
+        continue
+    acts.append(a)
+wc["buttons-grid"]["actions"] = acts
+json.dump(c, open(out, "w"), indent=2, ensure_ascii=False)
+PY
+}
+
+cmd_init() {
+  render_swaync || true
+  local f fb
+  for f in "${GENERATED[@]}"; do
+    [[ -s "${f}" ]] && continue
+    fb="${FALLBACK}/$(fallback_name "${f}")"
+    [[ -r "${fb}" ]] || continue
+    mkdir -p "$(dirname "${f}")"
+    sed "s|@HOME@|${HOME}|g" "${fb}" > "${f}"
+  done
+}
+
+palette() {   # $1 = image -> run matugen; fall back to the shipped palette on failure
+  if command -v matugen >/dev/null 2>&1 &&
+     matugen image "$1" -c "${HOME}/.config/matugen/config.toml" -m dark \
+       --source-color-index 0 --resize-filter nearest -q 2>>"${CACHE}/matugen.log"; then
+    return 0
+  fi
+  log "matugen failed (see ${CACHE}/matugen.log); keeping the previous colours"
+  cmd_init
+}
+
+show_wallpaper() {   # $1 = image, $2 = animate (1/0)
+  command -v awww >/dev/null 2>&1 || return 0
+  if ! awww query >/dev/null 2>&1; then
+    (setsid awww-daemon >/dev/null 2>&1 &)
+    for _ in $(seq 40); do awww query >/dev/null 2>&1 && break; sleep 0.05; done
+  fi
+  local args=(img "$1" --resize crop --filter Nearest)
+  if [[ "$2" == 1 ]]; then
+    local pos="center"
+    if command -v hyprctl >/dev/null 2>&1; then
+      pos="$(hyprctl cursorpos 2>/dev/null | tr -d ' ' || echo center)"
+      local h; h="$(hyprctl -j monitors 2>/dev/null | jq -r '.[] | select(.focused) | .height' || true)"
+      if [[ "${pos}" =~ ^([0-9]+),([0-9]+)$ && -n "${h}" ]]; then
+        pos="${BASH_REMATCH[1]},$(( h - BASH_REMATCH[2] ))"   # awww counts y from the bottom
+      else
+        pos="center"
+      fi
+    fi
+    args+=(--transition-type grow --transition-pos "${pos}" --transition-duration 1.1 --transition-fps 60)
+  else
+    args+=(--transition-type none)
+  fi
+  awww "${args[@]}" || log "awww img failed"
+}
+
+reload_apps() {
+  pkill -USR2 -x waybar 2>/dev/null || true                 # waybar: reload config + CSS
+  if command -v swaync-client >/dev/null; then swaync-client -rs >/dev/null 2>&1 || true; fi
+  pkill -USR1 -x kitty 2>/dev/null || true                  # kitty: re-read colors.conf
+  if pgrep -x swayosd-server >/dev/null; then
+    pkill -x swayosd-server || true
+    (setsid swayosd-server -s "${HOME}/.config/swayosd/style.css" >/dev/null 2>&1 &)
+  fi
+  if command -v hyprctl >/dev/null; then hyprctl reload >/dev/null 2>&1 || true; fi   # borders, shadows
+  # GTK apps re-read gtk.css (colors.css) when the theme name changes
+  if command -v gsettings >/dev/null; then
+    local t; t="$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null || true)"
+    if [[ -n "${t}" ]]; then
+      gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita' 2>/dev/null || true
+      gsettings set org.gnome.desktop.interface gtk-theme "${t//\'/}" 2>/dev/null || true
+    fi
+  fi
+}
+
+sync_greeter() {   # login screen follows the desktop (dir is created by install.sh)
+  [[ -d "${GREETER_DIR}" && -w "${GREETER_DIR}" ]] || return 0
+  cp -f "$1" "${GREETER_DIR}/background.png.tmp" && mv -f "${GREETER_DIR}/background.png.tmp" "${GREETER_DIR}/background.png"
+  [[ -s "${CACHE}/regreet.css" ]] && cp -f "${CACHE}/regreet.css" "${GREETER_DIR}/regreet.css"
+  chmod a+r "${GREETER_DIR}"/* 2>/dev/null || true
+}
+
+apply() {   # $1 = image, $2 = animate
+  local img; img="$(readlink -f "$1")"
+  [[ -r "${img}" ]] || { log "cannot read ${1}"; exit 1; }
+  printf '%s\n' "${img}" > "${STATE}"
+  show_wallpaper "${img}" "$2"
+  palette "${img}"
+  if command -v sakura-avatar >/dev/null; then sakura-avatar >/dev/null 2>&1 || true; fi   # fastfetch logo colours
+  reload_apps
+  sync_greeter "${img}"
+}
+
+step() {   # $1 = +1 / -1
+  mapfile -t all < <(walls)
+  (( ${#all[@]} )) || exit 0
+  local cur i n=${#all[@]} idx=0
+  cur="$(current)"
+  for i in "${!all[@]}"; do [[ "${all[$i]}" == "${cur}" ]] && idx=$i; done
+  apply "${all[$(( (idx + $1 + n) % n ))]}" 1
+}
+
+cmd_random() {
+  mapfile -t all < <(walls)
+  (( ${#all[@]} )) || exit 0
+  local cur pick; cur="$(current)"
+  for _ in 1 2 3 4 5; do
+    pick="${all[$(( RANDOM % ${#all[@]} ))]}"
+    [[ "${pick}" != "${cur}" ]] && break
+  done
+  apply "${pick}" 1
+}
+
+cmd_pick() {
+  pkill -x rofi && exit 0
+  mapfile -t all < <(walls)
+  local thumbs="${CACHE}/thumbs" f t name rot i
+  mkdir -p "${thumbs}"
+  rot="off"; systemctl --user is-active -q sakura-wallpaper.timer 2>/dev/null && rot="on"
+  local names=() icons=()
+  for f in "${all[@]}"; do
+    t="${thumbs}/$(basename "${f%.*}").png"
+    if [[ ! -s "${t}" || "${f}" -nt "${t}" ]] && command -v magick >/dev/null; then
+      magick "${f}" -filter point -resize 480x270^ -gravity center -extent 480x270 "${t}" 2>/dev/null || true
+    fi
+    name="$(basename "${f%.*}")"; name="${name#[0-9][0-9]-}"
+    names+=("${name//-/ }"); icons+=("${t}")
+  done
+  local idx
+  idx="$( { for i in "${!names[@]}"; do printf '%s\0icon\x1f%s\n' "${names[$i]}" "${icons[$i]}"; done
+            printf '%s\n' "󰑓  random rotation: ${rot}"; } \
+    | rofi -dmenu -i -format i -show-icons -p '󰸉' -theme "${HOME}/.config/rofi/grid.rasi" || true)"
+  [[ -n "${idx}" ]] || exit 0
+  if (( idx == ${#all[@]} )); then
+    if [[ "${rot}" == on ]]; then cmd_rotate off; else cmd_rotate on; fi
+    exit 0
+  fi
+  apply "${all[${idx}]}" 1
+}
+
+cmd_rotate() {
+  case "${1:-status}" in
+    on)  systemctl --user enable --now sakura-wallpaper.timer
+         notify-send -a wallpaper "Wallpaper" "Random rotation every 30 min: on" || true ;;
+    off) systemctl --user disable --now sakura-wallpaper.timer
+         notify-send -a wallpaper "Wallpaper" "Random rotation: off" || true ;;
+    *)   systemctl --user is-active sakura-wallpaper.timer || true ;;
+  esac
+}
+
+case "${1:-}" in
+  set)     [[ -n "${2:-}" ]] || { log "usage: sakura-theme set FILE"; exit 1; }; apply "$2" 1 ;;
+  next)    step 1 ;;
+  prev)    step -1 ;;
+  random)  cmd_random ;;
+  pick)    cmd_pick ;;
+  rotate)  cmd_rotate "${2:-status}" ;;
+  restore) cmd_init; img="$(current)"; [[ -n "${img}" ]] && { show_wallpaper "${img}" 0; [[ -s "${HOME}/.config/sakura/palette.json" ]] || palette "${img}"; } ;;
+  init)    cmd_init ;;
+  current) current ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

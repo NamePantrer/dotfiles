@@ -1,0 +1,4 @@
+# Sakura v2: let the wheel group switch MSI fan profiles / Cooler Boost through
+# msi-ec without sudo or a password (used by msi-fan.sh, waybar, swaync).
+ACTION=="add|bind", SUBSYSTEM=="platform", KERNEL=="msi-ec", \
+  RUN+="/bin/sh -c 'cd /sys%p && for f in shift_mode fan_mode cooler_boost; do [ -e $$f ] && chgrp wheel $$f && chmod g+w $$f; done'"

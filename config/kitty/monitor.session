@@ -1,14 +1,14 @@
-# Sakura Monitor — opened by ~/.config/hypr/scripts/monitor.sh (SUPER+M,
+# Sakura Monitor - opened by ~/.config/hypr/scripts/monitor.sh (SUPER+M,
 # or a click on cpu / temperature / memory / dGPU in waybar).
 # Switch tabs: ctrl+shift+left / ctrl+shift+right, or alt+1 / alt+2 / alt+3.
 
 new_tab Resources
-launch --title Resources btop
+launch --title Resources --env SAKURA_NO_FETCH=1 btop
 
 new_tab GPUs
-launch --title GPUs sakura-sysinfo --gpus
+launch --title GPUs --env SAKURA_NO_FETCH=1 sakura-sysinfo --gpus
 
 new_tab Hardware
-launch --title Hardware sakura-sysinfo --watch
+launch --title Hardware --env SAKURA_NO_FETCH=1 sakura-sysinfo --watch
 
 focus_tab 0

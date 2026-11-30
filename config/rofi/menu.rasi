@@ -1,0 +1,4 @@
+/* Small list menus: power menu, Wi-Fi, clipboard, keybinds. */
+@import "sakura.rasi"
+window { width: 420px; }
+listview { lines: 6; }

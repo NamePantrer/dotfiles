@@ -1,0 +1,12 @@
+# Sakura v2: cache RAM module details (vendor, part number, speed) at boot,
+# so the Hardware tab can show them without root (dmidecode needs root).
+[Unit]
+Description=Sakura: cache DMI memory info for the Hardware tab
+ConditionPathExists=/usr/bin/dmidecode
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -c 'mkdir -p /var/lib/sakura-hw && /usr/bin/dmidecode -t 17 > /var/lib/sakura-hw/memory.txt && chmod 644 /var/lib/sakura-hw/memory.txt'
+
+[Install]
+WantedBy=multi-user.target

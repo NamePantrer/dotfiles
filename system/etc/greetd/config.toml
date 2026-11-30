@@ -1,12 +1,12 @@
-# greetd - 桜 Sakura login. Installed to /etc/greetd/config.toml by install.sh.
-# tuigreet reads the rest of its look from /etc/tuigreet/config.toml.
+# greetd - Sakura v2 login. Installed to /etc/greetd/config.toml by install.sh.
+# Graphical greeter: ReGreet (GTK4) inside the cage kiosk compositor, started
+# by /usr/local/bin/sakura-greeter. Being graphical, it owns the whole screen:
+# kernel / systemd console messages can no longer print over the login box.
+# Fallback: if cage or regreet is missing, sakura-greeter runs tuigreet.
 
 [terminal]
-# The greeter runs on VT1 (getty@tty1 is not used anymore).
 vt = 1
 
 [default_session]
-# (CLI flags duplicate /etc/tuigreet/config.toml so the look survives even without it.
-#  Plain Latin-1 text only: the console font has no CJK glyphs.)
-command = "tuigreet --cmd start-hyprland --time --remember --remember-user-session --asterisks --greeting 'sakura  ·  Arch Linux  ·  Hyprland' --theme 'border=lightmagenta;title=lightmagenta;text=gray;time=cyan;container=black;greet=lightmagenta;prompt=magenta;input=lightmagenta;action=darkgray;button=red'"
+command = "/usr/local/bin/sakura-greeter"
 user = "greeter"

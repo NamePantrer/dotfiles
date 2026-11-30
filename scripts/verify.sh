@@ -2,7 +2,7 @@
 # Offline + online checks for the Sakura dotfiles. Run from anywhere:
 #   scripts/verify.sh            # everything (package check needs network, ~2 min)
 #   scripts/verify.sh --offline  # skip the archlinux.org / AUR package check
-# Needs: bash, shellcheck, lua5.4 (+ luac), python3 (3.11+ for tomllib).
+# Needs: bash, shellcheck, lua5.4 (+ luac), python3 (3.11+ for tomllib), python3-pil.
 # Also regenerates keybinds.json and config/hypr/cheatsheet.txt.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -18,7 +18,8 @@ section() { printf '\n== %s\n' "$*"; }
 
 section "Shell scripts: bash -n / sh -n + shellcheck"
 mapfile -t SCRIPTS < <(
-  printf '%s\n' install.sh scripts/verify.sh home/.local/bin/sakura-sysinfo
+  printf '%s\n' install.sh scripts/verify.sh scripts/make-fallback-palette.sh \
+    home/.local/bin/sakura-theme home/.local/bin/sakura-fetch system/usr/local/bin/sakura-greeter
   find config -name '*.sh' | sort
 )
 for s in "${SCRIPTS[@]}"; do
@@ -29,6 +30,11 @@ if shellcheck -x "${SCRIPTS[@]}"; then pass "shellcheck: ${#SCRIPTS[@]} scripts 
 if command -v zsh >/dev/null 2>&1; then
   if zsh -n home/.zshrc && zsh -n home/.zprofile; then pass "zsh -n .zshrc .zprofile"; else fail "zsh -n"; fi
 fi
+
+section "Python tools: py_compile + executable"
+for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar; do
+  if python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "${f}" && [[ -x "${f}" ]]; then pass "python ${f}"; else fail "python ${f}"; fi
+done
 
 section "Lua: luac -p + hypr-lint (Hyprland 0.57 wiki)"
 for f in config/hypr/hyprland.lua config/nvim/init.lua scripts/hypr-lint.lua; do
@@ -109,39 +115,140 @@ def strip_jsonc(text):
     return "".join(out)
 
 bad = 0
-for f in ["config/waybar/config.jsonc", "config/fastfetch/config.jsonc", "keybinds.json"]:
+for f in ["config/waybar/config.jsonc", "config/fastfetch/config.jsonc", "keybinds.json",
+          "config/swaync/config.template.json", "config/hypr/wallpapers/zones.json"]:
     try: json.loads(strip_jsonc(open(f).read())); print(f"  PASS  JSON {f}")
     except Exception as e: print(f"  FAIL  JSON {f}: {e}"); bad = 1
-for f in ["config/starship.toml", "config/satty/config.toml",
-          "system/etc/greetd/config.toml", "system/etc/tuigreet/config.toml"]:
+for f in ["config/starship.toml", "config/satty/config.toml", "config/matugen/config.toml",
+          "config/swayosd/config.toml", "system/etc/greetd/config.toml", "system/etc/greetd/regreet.toml"]:
     try: tomllib.load(open(f, "rb")); print(f"  PASS  TOML {f}")
     except Exception as e: print(f"  FAIL  TOML {f}: {e}"); bad = 1
 
 # waybar: every module in the layout has a config block; clicks open the monitor
 w = json.loads(strip_jsonc(open("config/waybar/config.jsonc").read()))
 mods = w.get("modules-left", []) + w.get("modules-center", []) + w.get("modules-right", [])
-missing = [m for m in mods if m not in w and not m.startswith("group/")]
+missing = [m for m in mods + [x for g in mods if g.startswith("group/") for x in w.get(g, {}).get("modules", [])]
+           if m not in w and not m.startswith("group/")]
 if missing: print(f"  FAIL  waybar modules without config: {missing}"); bad = 1
 else: print(f"  PASS  waybar: {len(mods)} modules configured")
-for m, tab in (("cpu", "1"), ("memory", "1"), ("temperature", "3"), ("custom/dgpu", "2")):
+for m, tab in (("cpu", "1"), ("memory", "1"), ("temperature", "3")):
     if not w.get(m, {}).get("on-click", "").endswith(f"monitor.sh {tab}"):
         print(f"  FAIL  waybar {m} on-click should open monitor.sh {tab}"); bad = 1
 t = w.get("temperature", {})
 if "0000:00:18.3" not in t.get("hwmon-path-abs", "") or t.get("input-filename") != "temp1_input":
     print("  FAIL  waybar temperature is not bound to k10temp (00:18.3 / temp1_input)"); bad = 1
-else: print("  PASS  waybar: cpu/memory/temperature/dGPU open the Sakura Monitor; temp = k10temp Tctl")
+else: print("  PASS  waybar: cpu/memory/temperature open the Sakura Monitor; temp = k10temp Tctl")
+allmods = mods + [x for m in mods if m.startswith("group/") for x in w[m]["modules"]]
+lua = open("config/hypr/hyprland.lua").read() + open("config/hypr/scripts/autostart.sh").read()
+if allmods.count("network") != 1 or "nm-applet" in lua or "blueman-applet" in lua:
+    print("  FAIL  bar must have exactly one network indicator and no nm-applet/blueman-applet tray icons"); bad = 1
+else: print("  PASS  waybar: exactly one network indicator, no tray applets duplicating it")
+if w.get("custom/fan", {}).get("exec", "").endswith("msi-fan.sh status") and "custom/fan" in allmods:
+    print("  PASS  waybar: MSI fan module (hidden when msi-ec is missing)")
+else: print("  FAIL  waybar: custom/fan module missing"); bad = 1
 sys.exit(bad)
 PY
 
-section "hyprlang configs vs wiki (hyprlock / hypridle / hyprpaper)"
-for app in hyprlock hypridle hyprpaper; do
+section "hyprlang configs vs wiki (hyprlock / hypridle)"
+for app in hyprlock hypridle; do
   missing=""
   while read -r key; do
     grep -qw -- "${key}" "scripts/wiki-0.57/${app}.txt" || missing+=" ${key}"
-  done < <(grep -oE '^\s*[a-z_]+\s*=' "config/hypr/${app}.conf" | tr -d ' \t=' | sort -u)
+  done < <(grep -oE '^\s*[a-z_]+\s*=' "config/hypr/${app}.conf" | tr -d ' \t=' | grep -vx source | sort -u)
   if [[ -z "${missing}" ]]; then pass "${app}.conf: all keys documented"; else fail "${app}.conf unknown keys:${missing}"; fi
 done
-if grep -q '^\s*preload\s*=' config/hypr/hyprpaper.conf; then fail "hyprpaper.conf uses obsolete preload="; else pass "hyprpaper.conf uses the 0.8 wallpaper{} block"; fi
+if grep -q '^source = ~/.config/hypr/colors-hyprlock.conf' config/hypr/hyprlock.conf; then pass "hyprlock sources the matugen palette"; else fail "hyprlock does not source colors-hyprlock.conf"; fi
+
+section "Palette (matugen): templates, outputs, fallback, no hard-coded colours"
+python3 - <<'PY' || FAIL=1
+import json, os, re, sys, tomllib
+bad = 0
+cfg = tomllib.load(open("config/matugen/config.toml", "rb"))
+theme = open("home/.local/bin/sakura-theme").read()
+ignore = open(".gitignore").read().split()
+outs = []
+for name, t in cfg["templates"].items():
+    src = t["input_path"].replace("~/.config/", "config/")
+    if not os.path.exists(src): print(f"  FAIL  matugen template missing: {src}"); bad = 1
+    out = t["output_path"]
+    outs.append(out)
+    if out.replace("~/", "${HOME}/").replace("${HOME}/.cache/sakura/", "${CACHE}/") not in theme:
+        print(f"  FAIL  {out} is not listed in sakura-theme GENERATED"); bad = 1
+    rel = out.removeprefix("~/").removeprefix(".config/").removeprefix(".cache/")
+    if not os.path.exists("config/sakura/fallback/" + rel.replace("/", "__")):
+        print(f"  FAIL  no fallback for {out} (run scripts/make-fallback-palette.sh)"); bad = 1
+    if out.startswith("~/.config/") and not out.startswith(("~/.config/gtk-")):
+        repo_path = "config/" + out.removeprefix("~/.config/")
+        if repo_path not in ignore: print(f"  FAIL  generated {repo_path} is not in .gitignore"); bad = 1
+if not bad: print(f"  PASS  {len(outs)} matugen templates: present, wired into sakura-theme, fallback shipped, gitignored")
+# every @colour used by the GTK styles is defined by the generated colours file
+defined = set(re.findall(r"@define-color (\w+)", open("config/matugen/templates/gtk-colors.css").read()))
+for css in ["config/waybar/style.css", "config/swaync/style.css", "config/swayosd/style.css"]:
+    txt = re.sub(r"/\*.*?\*/", "", open(css).read(), flags=re.S)
+    used = set(re.findall(r"@(\w+)", txt)) - {"import", "keyframes", "define"}
+    missing = used - defined
+    hexes = re.findall(r"#[0-9a-fA-F]{3,8}\b", re.sub(r"#[a-z][\w-]*", "", txt))
+    if missing: print(f"  FAIL  {css}: undefined colours {sorted(missing)}"); bad = 1
+    elif hexes: print(f"  FAIL  {css}: hard-coded colours {hexes} (must come from the palette)"); bad = 1
+    else: print(f"  PASS  {css}: palette colours only ({len(used)} names)")
+rasi = open("config/rofi/sakura.rasi").read()
+if re.search(r"#[0-9a-fA-F]{6}", rasi): print("  FAIL  rofi theme has hard-coded colours"); bad = 1
+else: print("  PASS  rofi theme: palette colours only")
+pal = json.load(open("config/sakura/fallback/sakura__palette.json"))
+need = {"primary", "on_primary", "surface", "on_surface", "on_surface_variant", "primary_container", "surface_container"}
+if need - pal.keys(): print(f"  FAIL  palette.json lacks {need - pal.keys()}"); bad = 1
+else: print("  PASS  palette.json has every key the clock / sysinfo / fetch use")
+sys.exit(bad)
+PY
+
+section "Wallpapers: pixel art, 1920x1080, safe zones for the desktop clock"
+python3 - <<'PY' || FAIL=1
+import glob, json, os, sys
+from PIL import Image
+bad = 0
+walls = sorted(glob.glob("config/hypr/wallpapers/*.png"))
+zones = json.load(open("config/hypr/wallpapers/zones.json"))
+if len(walls) < 4: print("  FAIL  fewer than 4 wallpapers"); bad = 1
+for w in walls:
+    im = Image.open(w).convert("RGB")
+    name = os.path.basename(w)
+    if im.size != (1920, 1080): print(f"  FAIL  {name}: {im.size}, expected 1920x1080"); bad = 1; continue
+    # true pixel art: every 4x4 block is one flat colour (checked on a sample grid)
+    px = im.load(); broken = 0
+    for by in range(0, 1080, 36):
+        for bx in range(0, 1920, 36):
+            c = px[bx, by]
+            if any(px[bx + dx, by + dy] != c for dx in range(4) for dy in range(4)): broken += 1
+    ncol = len(im.getcolors(1 << 16) or [])
+    entry = zones.get(name, {})
+    zs = entry.get("zones", entry) if isinstance(entry, dict) else entry
+    zok = bool(zs) and all(0 <= z["x"] and z["x"] + z["w"] <= 1 and 0.04 <= z["y"] and z["y"] + z["h"] <= 1 for z in zs)
+    if broken or ncol > 64 or not zok:
+        print(f"  FAIL  {name}: blocks broken={broken} colours={ncol} zones_ok={zok}"); bad = 1
+    else:
+        print(f"  PASS  {name}: 1920x1080, 4x4 pixel grid, {ncol} colours, {len(zs)} clock zones below the bar")
+sys.exit(bad)
+PY
+
+section "Login screen, quiet console, desktop clock, fetch, MSI fans"
+# check DESCRIPTION SHELL-CONDITION
+check() { if bash -c "$2"; then pass "$1"; else fail "$1"; fi; }
+check "greetd runs ReGreet in cage (graphical: console text cannot draw over it)" \
+  "grep -q '^command = \"/usr/local/bin/sakura-greeter\"' system/etc/greetd/config.toml && grep -q 'cage -s' system/usr/local/bin/sakura-greeter"
+check "quiet console: printk 3 + quiet kernel args via install.sh" \
+  "grep -q '^kernel.printk = 3 3 3 3' system/etc/sysctl.d/20-sakura-quiet-console.conf && grep -q 'QUIET_ARGS=\"quiet loglevel=3' install.sh"
+check "greetd output goes to the journal" "grep -q 'StandardOutput=journal' system/etc/systemd/system/greetd.service.d/10-sakura.conf"
+check "sakura-clock: bottom layer (below windows), click-through" \
+  "grep -q 'Layer.BOTTOM' home/.local/bin/sakura-clock && grep -q 'input_shape_combine_region' home/.local/bin/sakura-clock"
+check "sakura-clock autostarts" "grep -q sakura-clock config/hypr/scripts/autostart.sh"
+check "fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session" \
+  "[[ -s config/fastfetch/avatar.png ]] && grep -q sakura-fetch home/.zshrc && grep -q 'SAKURA_NO_FETCH=1 btop' config/kitty/monitor.session"
+check "msi-fan.sh status hides the module when msi-ec is missing" \
+  "[[ -d /sys/devices/platform/msi-ec || \"\$(bash config/hypr/scripts/msi-fan.sh status)\" == '{\"text\": \"\"}' ]]"
+check "udev rule: wheel may switch fan modes without a password" "grep -q 'chgrp wheel' system/etc/udev/rules.d/90-sakura-msi-ec.rules"
+check "browsers run native Wayland (MOZ_ENABLE_WAYLAND + Chromium/Electron ozone flags)" \
+  "grep -q MOZ_ENABLE_WAYLAND config/hypr/hyprland.lua && grep -q -- --ozone-platform-hint=auto config/chromium-flags.conf && grep -q chromium-flags.conf install.sh"
+check "no submaps in hyprland.lua (no resize mode that can swallow typing)" "! grep -q define_submap config/hypr/hyprland.lua"
 
 section "Sakura Monitor wiring"
 sess=config/kitty/monitor.session

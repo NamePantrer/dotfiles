@@ -1,202 +1,479 @@
-#!/usr/bin/env bash
-# sakura-sysinfo — hardware overview for the Sakura Monitor "Hardware" tab.
-# Reads only sysfs/procfs (plus lm_sensors and power-profiles-daemon), so it
-# never wakes the RTX 4060 from runtime D3.
-#
-#   sakura-sysinfo           print once
-#   sakura-sysinfo --watch   refresh every 2 s (q quits, r refreshes now)
-#   sakura-sysinfo --gpus    GPU status loop; press n to open nvtop (wakes the RTX)
-set -uo pipefail
+#!/usr/bin/env python3
+"""sakura-sysinfo - tidy hardware cards for the Sakura Monitor (SUPER+M).
 
-# ── Sakura palette (truecolor) ─────────────────────────────────────────────
-c() { printf '\033[38;2;%d;%d;%dm' "0x${1:0:2}" "0x${1:2:2}" "0x${1:4:2}"; }
-R=$'\033[0m'; B=$'\033[1m'
-SAKURA=$(c f5c2d8); LOVE=$(c eb6f92); ROSE=$(c ebbcba); GOLD=$(c f6c177)
-FOAM=$(c 9ccfd8); TEXT=$(c e0def4); MUTED=$(c 6e6a86); SUBTLE=$(c 908caa)
+  sakura-sysinfo            print the Hardware cards once
+  sakura-sysinfo --watch    Hardware tab: refresh every 3 s (j/k or arrows scroll, q quits)
+  sakura-sysinfo --gpus     GPUs tab: two cards with one load graph each (n opens nvtop)
 
-rd() { local v; v="$(cat "$1" 2>/dev/null)" || return 1; printf '%s' "${v}"; }
-hdr() { printf '\n%s%s 桜 %s%s\n' "${B}" "${SAKURA}" "$1" "${R}"; }
-kv()  { printf '  %s%-18s%s %s%s%s\n' "${SUBTLE}" "$1" "${R}" "${TEXT}" "$2" "${R}"; }
-milli_c() { [[ -n "${1:-}" ]] && awk -v t="$1" 'BEGIN{printf "%.1f°C", t/1000}'; }
+Reads sysfs/procfs, lspci and the dmidecode cache written at boot by
+sakura-hwinfo.service (/var/lib/sakura-hw/memory.txt), so it never needs root
+and never wakes the RTX 4060 from runtime D3. Colours follow the wallpaper
+palette (~/.config/sakura/palette.json). Any terminal size works: cards
+wrap into one or two columns and long pages scroll.
+"""
+import glob
+import json
+import os
+import re
+import select
+import shutil
+import subprocess
+import sys
+import termios
+import time
+import tty
+from collections import deque
 
-hwmon_by_name() {   # first hwmon dir whose name matches $1
-  local h
-  for h in /sys/class/hwmon/hwmon*; do
-    [[ "$(rd "${h}/name")" == "$1" ]] && { printf '%s' "${h}"; return 0; }
-  done
-  return 1
-}
+HOME = os.path.expanduser("~")
+PAL_FILE = os.path.join(HOME, ".config/sakura/palette.json")
+DMI_CACHE = "/var/lib/sakura-hw/memory.txt"
+SPARK = "▁▂▃▄▅▆▇█"
 
-find_gpu() {        # $1 = vendor id (0x1002 AMD, 0x10de NVIDIA) -> sysfs dir
-  local d cls
-  for d in /sys/bus/pci/devices/*; do
-    [[ "$(rd "${d}/vendor")" == "$1" ]] || continue
-    cls="$(rd "${d}/class")"
-    [[ "${cls}" == 0x0300* || "${cls}" == 0x0302* || "${cls}" == 0x0380* ]] && { printf '%s' "${d}"; return 0; }
-  done
-  return 1
-}
 
-section_host() {
-  hdr "System"
-  kv "Model" "$(rd /sys/class/dmi/id/sys_vendor) $(rd /sys/class/dmi/id/product_name)"
-  kv "Board / BIOS" "$(rd /sys/class/dmi/id/board_name) / $(rd /sys/class/dmi/id/bios_version) ($(rd /sys/class/dmi/id/bios_date))"
-  kv "Kernel" "$(uname -r)"
-  kv "Uptime" "$(uptime -p 2>/dev/null | sed 's/^up //')"
-  if command -v powerprofilesctl >/dev/null 2>&1; then
-    kv "Power profile" "$(powerprofilesctl get 2>/dev/null || echo n/a)"
-  fi
-}
+# ---------------------------------------------------------------- colours
+def load_palette():
+    pal = {"primary": "#f7b1de", "on_surface": "#eddfe4", "on_surface_variant": "#d4c2ca",
+           "outline_variant": "#504349", "outline": "#9d8c94", "error": "#ffb4ab"}
+    try:
+        with open(PAL_FILE) as f:
+            pal.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    return pal
 
-section_cpu() {
-  hdr "CPU"
-  local model cores mhz gov epp k tctl load
-  model="$(awk -F': ' '/^model name/{print $2; exit}' /proc/cpuinfo)"
-  cores="$(nproc)"
-  mhz="$(awk -F': ' '/^cpu MHz/{s+=$2; n++} END{if(n) printf "%.0f MHz avg", s/n}' /proc/cpuinfo)"
-  gov="$(rd /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
-  epp="$(rd /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference)"
-  load="$(cut -d' ' -f1-3 /proc/loadavg)"
-  kv "Model" "${model} (${cores} threads)"
-  kv "Frequency" "${mhz}"
-  kv "Governor / EPP" "${gov:-n/a} / ${epp:-n/a}"
-  kv "Load (1/5/15)" "${load}"
-  if k="$(hwmon_by_name k10temp)"; then
-    tctl="$(rd "${k}/temp1_input")"
-    kv "Tctl (k10temp)" "${GOLD}$(milli_c "${tctl}")${R}"
-  fi
-}
 
-section_gpu() {
-  hdr "GPUs"
-  local a h busy vt vu temp pw n st drv
-  if a="$(find_gpu 0x1002)"; then
-    busy="$(rd "${a}/gpu_busy_percent")"
-    vt="$(rd "${a}/mem_info_vram_total")"; vu="$(rd "${a}/mem_info_vram_used")"
-    h=""
-    for h in "${a}"/hwmon/hwmon*; do [[ -d "${h}" ]] && break; done
-    temp="$(rd "${h}/temp1_input")"
-    pw="$(rd "${h}/power1_average" || rd "${h}/power1_input")"
-    kv "iGPU" "AMD Radeon 680M  ($(basename "${a}"), $(basename "$(readlink -f "${a}/driver")"))"
-    kv "  busy / temp" "${busy:-?}%  /  $(milli_c "${temp}")"
-    [[ -n "${vt}" ]] && kv "  VRAM" "$(( ${vu:-0} / 1048576 )) / $(( vt / 1048576 )) MiB"
-    [[ -n "${pw}" ]] && kv "  power" "$(awk -v p="${pw}" 'BEGIN{printf "%.1f W", p/1000000}')"
-  fi
-  if n="$(find_gpu 0x10de)"; then
-    st="$(rd "${n}/power/runtime_status")"
-    drv="$(rd /sys/module/nvidia/version)"
-    case "${st}" in
-      suspended) st="${FOAM}suspended (powered off)${R}" ;;
-      active)    st="${LOVE}active${R}  ${MUTED}(who: lsof +c0 /dev/nvidia*)${R}" ;;
-    esac
-    kv "dGPU" "NVIDIA RTX 4060 Laptop  ($(basename "${n}"), driver ${drv:-not loaded})"
-    kv "  runtime PM" "${st:-unknown}"
-    kv "  offload" "prime-run <app>   ·   Steam: prime-run %command%"
-  fi
-}
+def fg(hexstr):
+    h = hexstr.lstrip("#")
+    return "\033[38;2;%d;%d;%dm" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
-section_mem() {
-  hdr "Memory"
-  awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} /^SwapTotal/{st=$2} /^SwapFree/{sf=$2}
-       END{printf "  \033[38;2;144;140;170m%-18s\033[0m \033[38;2;224;222;244m%.1f / %.1f GiB\033[0m\n", "RAM used", (t-a)/1048576, t/1048576;
-           printf "  \033[38;2;144;140;170m%-18s\033[0m \033[38;2;224;222;244m%.1f / %.1f GiB\033[0m\n", "Swap used", (st-sf)/1048576, st/1048576}' /proc/meminfo
-}
 
-section_battery() {
-  local b
-  for b in /sys/class/power_supply/BAT*; do
-    [[ -d "${b}" ]] || continue
-    hdr "Battery ($(basename "${b}"))"
-    local cap st full design pw cyc
-    cap="$(rd "${b}/capacity")"; st="$(rd "${b}/status")"
-    full="$(rd "${b}/energy_full" || rd "${b}/charge_full")"
-    design="$(rd "${b}/energy_full_design" || rd "${b}/charge_full_design")"
-    pw="$(rd "${b}/power_now")"; cyc="$(rd "${b}/cycle_count")"
-    kv "Charge" "${cap:-?}%  (${st:-?})"
-    [[ -n "${full}" && -n "${design}" && "${design}" != 0 ]] && kv "Health" "$(( full * 100 / design ))% of design"
-    [[ -n "${pw}" ]] && kv "Power draw" "$(awk -v p="${pw}" 'BEGIN{printf "%.1f W", p/1000000}')"
-    [[ -n "${cyc}" ]] && kv "Cycles" "${cyc}"
-    local thr; thr="$(rd "${b}/charge_control_end_threshold")" && kv "Charge limit" "${thr}%"
-  done
-}
+R, B = "\033[0m", "\033[1m"
 
-section_fans() {
-  hdr "Fans & EC (MSI)"
-  local ec=/sys/devices/platform/msi-ec
-  if [[ -d "${ec}" ]]; then
-    kv "EC firmware" "$(rd "${ec}/fw_version")"
-    kv "Shift mode" "$(rd "${ec}/shift_mode")"
-    kv "Fan mode" "$(rd "${ec}/fan_mode")"
-    kv "Cooler boost" "$(rd "${ec}/cooler_boost")"
-    kv "CPU fan / temp" "$(rd "${ec}/cpu/realtime_fan_speed")%  /  $(rd "${ec}/cpu/realtime_temperature")°C"
-    kv "GPU fan / temp" "$(rd "${ec}/gpu/realtime_fan_speed")%  /  $(rd "${ec}/gpu/realtime_temperature")°C"
-  else
-    kv "msi-ec" "${MUTED}not loaded (unsupported EC firmware or module missing)${R}"
-  fi
-}
 
-section_disks() {
-  hdr "Storage"
-  local h name
-  for h in /sys/class/hwmon/hwmon*; do
-    name="$(rd "${h}/name")"
-    [[ "${name}" == nvme ]] && kv "NVMe temp" "$(milli_c "$(rd "${h}/temp1_input")")"
-  done
-  df -h -x tmpfs -x devtmpfs -x efivarfs --output=target,size,used,avail,pcent 2>/dev/null \
-    | sed "1s/.*/  ${SUBTLE}&${R}/; 2,\$s/^/  /"
-}
+class C:
+    pass
 
-section_net() {
-  hdr "Network"
-  if command -v nmcli >/dev/null 2>&1; then
-    nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null \
-      | awk -F: '$3=="connected"{printf "  \033[38;2;144;140;170m%-18s\033[0m \033[38;2;224;222;244m%s (%s)\033[0m\n", $1, $4, $2}'
-  fi
-  ip -br -4 addr show scope global 2>/dev/null | awk '{printf "  \033[38;2;144;140;170m%-18s\033[0m \033[38;2;224;222;244m%s\033[0m\n", $1, $3}'
-}
 
-section_sensors() {
-  command -v sensors >/dev/null 2>&1 || return 0
-  hdr "lm_sensors"
-  sensors 2>/dev/null | sed "s/^/  /; s/\(+[0-9.]*°C\)/${GOLD}\1${R}/g; s/\([0-9]* RPM\)/${FOAM}\1${R}/g"
-}
+def set_colours():
+    p = load_palette()
+    C.acc, C.txt, C.dim = fg(p["primary"]), fg(p["on_surface"]), fg(p["on_surface_variant"])
+    C.line, C.mut, C.err = fg(p["outline_variant"]), fg(p["outline"]), fg(p["error"])
 
-print_all() {
-  printf '%s%s  Sakura Hardware%s  %s%s%s\n' "${B}" "${ROSE}" "${R}" "${MUTED}" "$(date '+%H:%M:%S')" "${R}"
-  section_host; section_cpu; section_gpu; section_mem; section_battery
-  section_fans; section_disks; section_net; section_sensors
-}
 
-loop() {   # $1 = render function, $2 = footer
-  trap 'tput cnorm; exit 0' INT TERM
-  tput civis
-  local key=""
-  while true; do
-    local frame; frame="$("$1")"
-    printf '\033[H\033[2J%s\n\n  %s%s%s' "${frame}" "${MUTED}" "$2" "${R}"
-    read -rsn1 -t 2 key || key=""
-    case "${key}" in
-      q|Q) break ;;
-      n|N) if [[ "$1" == print_gpus ]]; then tput cnorm; exec nvtop; fi ;;
-    esac
-  done
-  tput cnorm
-}
+# ---------------------------------------------------------------- helpers
+def rd(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
 
-print_gpus() {
-  printf '%s%s  Sakura GPUs%s  %s%s%s\n' "${B}" "${ROSE}" "${R}" "${MUTED}" "$(date '+%H:%M:%S')" "${R}"
-  section_gpu
-  printf '\n  %snvtop talks to the NVIDIA driver and wakes the RTX 4060 from D3.%s\n' "${SUBTLE}" "${R}"
-}
 
-case "${1:-}" in
-  --watch) loop print_all "q quit · auto-refresh 2 s · ctrl+shift+←/→ or alt+1/2/3 switch tabs" ;;
-  --gpus)
-    n="$(find_gpu 0x10de || true)"
-    if [[ -n "${n}" && "$(rd "${n}/power/runtime_status")" == active ]] && command -v nvtop >/dev/null; then
-      exec nvtop   # dGPU is already awake (game, prime-run) — show nvtop right away
-    fi
-    loop print_gpus "n open nvtop · q quit · auto-refresh 2 s" ;;
-  -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) print_all ;;
-esac
+def human(n, unit="B"):
+    n = float(n)
+    for u in ("", "K", "M", "G", "T"):
+        if abs(n) < 1024 or u == "T":
+            return f"{n:.0f} {u}{unit}" if u in ("", "K") else f"{n:.1f} {u}{unit}"
+        n /= 1024
+    return str(n)
+
+
+def visible_len(s):
+    return len(re.sub(r"\033\[[0-9;]*m", "", s))
+
+
+def lspci_name(slot):
+    try:
+        out = subprocess.run(["lspci", "-vmm", "-s", slot], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    d = dict(re.findall(r"^(\w+):\s*(.*)$", out, re.M))
+    vendor = d.get("SVendor") or d.get("Vendor", "")
+    dev = d.get("Device", "")
+    dev = re.sub(r".*\[(.+)\].*", r"\1", dev) if "[" in dev else dev
+    return f"{d.get('Vendor', '').split(' [')[0].replace(' Corporation', '').replace(', Inc.', '')} {dev}".strip(), vendor
+
+
+def pci_devices(class_prefixes):
+    out = []
+    for d in sorted(glob.glob("/sys/bus/pci/devices/*")):
+        if rd(d + "/class")[:6] in class_prefixes:
+            out.append(d)
+    return out
+
+
+def hwmon(name):
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        if rd(h + "/name") == name:
+            return h
+    return None
+
+
+def temp(path):
+    v = rd(path)
+    return f"{int(v) / 1000:.0f}°C" if v.lstrip("-").isdigit() else "n/a"
+
+
+def bar(frac, width=18):
+    frac = max(0.0, min(1.0, frac))
+    n = int(round(frac * width))
+    return f"{C.acc}{'━' * n}{C.line}{'━' * (width - n)}{R}"
+
+
+# ---------------------------------------------------------------- cards
+def card(title, rows):
+    """rows: list of (key, value) or plain strings."""
+    return {"title": title, "rows": rows}
+
+
+def c_system():
+    os_name = dict(re.findall(r'^(\w+)="?([^"\n]*)"?', rd("/etc/os-release"), re.M)).get("PRETTY_NAME", "Linux")
+    up = float(rd("/proc/uptime", "0").split()[0])
+    return card("System", [
+        ("Laptop", f"{rd('/sys/class/dmi/id/sys_vendor')} {rd('/sys/class/dmi/id/product_name')}".strip()),
+        ("Board", f"{rd('/sys/class/dmi/id/board_vendor')} {rd('/sys/class/dmi/id/board_name')}".strip()),
+        ("BIOS", f"{rd('/sys/class/dmi/id/bios_version')}  ({rd('/sys/class/dmi/id/bios_date')})"),
+        ("OS", f"{os_name}  ·  kernel {os.uname().release}"),
+        ("Uptime", f"{int(up // 3600)} h {int(up % 3600 // 60)} min"),
+    ])
+
+
+def c_cpu():
+    info = rd("/proc/cpuinfo")
+    model = (re.search(r"^model name\s*:\s*(.*)$", info, re.M) or [None, "unknown"])[1]
+    vendor = (re.search(r"^vendor_id\s*:\s*(.*)$", info, re.M) or [None, ""])[1]
+    vendor = {"AuthenticAMD": "AMD", "GenuineIntel": "Intel"}.get(vendor, vendor)
+    cores = (re.search(r"^cpu cores\s*:\s*(\d+)", info, re.M) or [None, "?"])[1]
+    threads = os.cpu_count()
+    mx = rd("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")
+    l3 = rd("/sys/devices/system/cpu/cpu0/cache/index3/size")
+    rows = [("Model", model), ("Vendor", vendor),
+            ("Cores", f"{cores} cores / {threads} threads"),
+            ("Max clock", f"{int(mx) / 1e6:.2f} GHz" if mx.isdigit() else "n/a"),
+            ("L3 cache", l3 or "n/a")]
+    k = hwmon("k10temp") or hwmon("coretemp")
+    if k:
+        rows.append(("Temperature", temp(k + "/temp1_input")))
+    return card("Processor", rows)
+
+
+def gpu_rows(d):
+    slot = os.path.basename(d)
+    name, sub = lspci_name(slot) or ("", "")
+    drv = os.path.basename(os.path.realpath(d + "/driver")) if os.path.exists(d + "/driver") else "none"
+    rows = [("Model", name or slot), ("Made by", sub or "n/a"), ("Driver", f"{drv}  ({slot})")]
+    if rd(d + "/vendor") == "0x1002":
+        vt = rd(d + "/mem_info_vram_total")
+        if vt.isdigit():
+            rows.append(("VRAM", f"{human(int(vt))} shared"))
+    else:
+        st = rd(d + "/power/runtime_status", "unknown")
+        rows.append(("Power state", "asleep (0 W, D3cold)" if st == "suspended" else st))
+        rows.append(("Use it", "prime-run <app>"))
+    return rows
+
+
+def c_gpus():
+    return [card("Graphics " + str(i + 1), gpu_rows(d)) for i, d in enumerate(pci_devices(("0x0300", "0x0302", "0x0380")))]
+
+
+def dimm_modules():
+    txt = rd(DMI_CACHE)
+    mods = []
+    for block in txt.split("\n\n"):
+        if "Memory Device" not in block:
+            continue
+        f = dict(re.findall(r"^\s*([\w ]+):\s*(.*)$", block, re.M))
+        size = f.get("Size", "")
+        if not size or "No Module" in size:
+            continue
+        maker = f.get("Manufacturer", "").strip()
+        part = f.get("Part Number", "").strip()
+        speed = f.get("Configured Memory Speed") or f.get("Speed", "")
+        mods.append((f.get("Locator", "slot"), f"{maker} {part}".strip(), f"{size}, {f.get('Type', '')} {speed}".strip()))
+    return mods
+
+
+def c_memory():
+    m = dict(re.findall(r"^(\w+):\s+(\d+)", rd("/proc/meminfo"), re.M))
+    tot, av = int(m.get("MemTotal", 0)) * 1024, int(m.get("MemAvailable", 0)) * 1024
+    rows = [("Installed", human(tot)), ("In use", f"{bar(1 - av / tot if tot else 0)} {human(tot - av)}")]
+    mods = dimm_modules()
+    if mods:
+        for loc, name, spec in mods:
+            rows.append((loc, name))
+            rows.append(("", f"{C.dim}{spec}{R}"))
+    else:
+        rows.append(("Modules", f"{C.mut}run: sudo systemctl start sakura-hwinfo{R}"))
+    return card("Memory", rows)
+
+
+def c_storage():
+    rows = []
+    for dev in sorted(glob.glob("/sys/block/nvme*n1") + glob.glob("/sys/block/sd?")):
+        model = rd(dev + "/device/model") or rd(dev + "/device/device/model")
+        size = int(rd(dev + "/size", "0")) * 512
+        rows.append((os.path.basename(dev), f"{model}  ·  {human(size)}"))
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        if rd(h + "/name") == "nvme":
+            rows.append(("NVMe temp", temp(h + "/temp1_input")))
+            break
+    du = shutil.disk_usage("/")
+    rows.append(("/ free", f"{bar(du.used / du.total)} {human(du.free)} of {human(du.total)}"))
+    return card("Storage", rows)
+
+
+def edid_info(path):
+    try:
+        e = open(path, "rb").read()
+    except OSError:
+        return None
+    if len(e) < 128:
+        return None
+    mid = (e[8] << 8) | e[9]
+    vendor = "".join(chr(((mid >> s) & 0x1F) + 64) for s in (10, 5, 0))
+    name = ""
+    for i in range(54, 126, 18):
+        if e[i:i + 3] == b"\x00\x00\x00" and e[i + 3] in (0xFC, 0xFE):
+            name = e[i + 5:i + 18].split(b"\n")[0].decode("ascii", "ignore").strip() or name
+    w, h = e[21], e[22]
+    diag = (w * w + h * h) ** 0.5 / 2.54 if w and h else 0
+    return vendor, name, diag
+
+
+def c_display():
+    rows = []
+    for con in sorted(glob.glob("/sys/class/drm/card*-*")):
+        if rd(con + "/status") != "connected":
+            continue
+        info = edid_info(con + "/edid")
+        mode = rd(con + "/modes").split("\n")[0]
+        label = con.split("-", 1)[1]
+        if info:
+            vendor, name, diag = info
+            rows.append((label, f"{vendor} {name}".strip()))
+            rows.append(("", f"{C.dim}{mode}{'  ·  %.1f in' % diag if diag else ''}{R}"))
+        else:
+            rows.append((label, mode))
+    return card("Display", rows or [("Panel", "n/a")])
+
+
+def c_network():
+    rows = []
+    for d in pci_devices(("0x0200", "0x0280")):
+        name, sub = lspci_name(os.path.basename(d)) or ("", "")
+        kind = "Wi-Fi" if rd(d + "/class").startswith("0x0280") else "Ethernet"
+        rows.append((kind, name))
+    try:
+        out = subprocess.run(["nmcli", "-t", "-f", "DEVICE,STATE,CONNECTION", "device"],
+                             capture_output=True, text=True, timeout=3).stdout
+        for line in out.splitlines():
+            dev, state, conn = (line.split(":") + ["", ""])[:3]
+            if state == "connected" and dev != "lo":
+                rows.append(("Online", f"{conn}  ({dev})"))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return card("Network", rows or [("Network", "n/a")])
+
+
+def c_audio():
+    rows = []
+    for line in rd("/proc/asound/cards").splitlines():
+        m = re.match(r"\s*\d+\s+\[\S+\s*\]:\s*(.*)", line)
+        if m:
+            rows.append(("Card", m.group(1).split(" - ")[-1]))
+    for codec in sorted(glob.glob("/proc/asound/card*/codec#*")):
+        name = re.search(r"^Codec:\s*(.*)$", rd(codec), re.M)
+        if name:
+            rows.append(("Codec", name.group(1)))
+    return card("Audio", rows or [("Audio", "n/a")])
+
+
+def c_battery():
+    rows = []
+    for b in sorted(glob.glob("/sys/class/power_supply/BAT*")):
+        full = rd(b + "/energy_full") or rd(b + "/charge_full")
+        design = rd(b + "/energy_full_design") or rd(b + "/charge_full_design")
+        cap = rd(b + "/capacity", "0")
+        rows += [("Model", f"{rd(b + '/manufacturer')} {rd(b + '/model_name')}  ({rd(b + '/technology')})".strip()),
+                 ("Charge", f"{bar(int(cap) / 100)} {cap}%  {rd(b + '/status').lower()}")]
+        if full.isdigit() and design.isdigit() and int(design):
+            unit = "Wh" if rd(b + "/energy_full") else "Ah"
+            rows.append(("Health", f"{int(full) * 100 // int(design)}%  ({int(full) / 1e6:.1f} of {int(design) / 1e6:.1f} {unit})"))
+        if rd(b + "/cycle_count"):
+            rows.append(("Cycles", rd(b + "/cycle_count")))
+        lim = rd(b + "/charge_control_end_threshold")
+        if lim:
+            rows.append(("Charge limit", f"{lim}%"))
+    return card("Battery", rows) if rows else None
+
+
+def c_cooling():
+    ec = os.environ.get("MSI_EC_ROOT", "/sys/devices/platform/msi-ec")
+    if not os.path.isdir(ec):
+        return card("Cooling (MSI EC)", [("msi-ec", f"{C.mut}not loaded (unsupported EC firmware){R}")])
+    return card("Cooling (MSI EC)", [
+        ("Profile", f"{rd(ec + '/shift_mode')} / fan {rd(ec + '/fan_mode')}"),
+        ("Cooler Boost", rd(ec + "/cooler_boost")),
+        ("CPU fan", f"{rd(ec + '/cpu/realtime_fan_speed')}%  ·  {rd(ec + '/cpu/realtime_temperature')}°C"),
+        ("GPU fan", f"{rd(ec + '/gpu/realtime_fan_speed')}%  ·  {rd(ec + '/gpu/realtime_temperature')}°C"),
+        ("Firmware", rd(ec + "/fw_version")),
+    ])
+
+
+def hardware_cards():
+    cards = [c_system(), c_cpu(), *c_gpus(), c_memory(), c_storage(), c_display(),
+             c_network(), c_audio(), c_battery(), c_cooling()]
+    return [c for c in cards if c]
+
+
+# ---------------------------------------------------------------- layout
+def render_card(c, width):
+    keyw = min(14, max([len(k) for k, *_ in c["rows"] if isinstance(k, str)] + [6]))
+    inner = width - 4
+    title = f" {c['title']} "
+    out = [f"{C.line}╭─{R}{B}{C.acc}{title}{R}{C.line}{'─' * max(0, width - 3 - len(title))}╮{R}"]
+    for k, v in c["rows"]:
+        val = str(v)
+        txt = f"{C.dim}{k:<{keyw}}{R}  {C.txt}{val}{R}"
+        # cut long values so cards never wrap
+        while visible_len(txt) > inner:
+            val = val[:-2] + "…" if not val.endswith("…") else val[:-2] + "…"
+            txt = f"{C.dim}{k:<{keyw}}{R}  {C.txt}{val}{R}"
+            if len(val) < 3:
+                break
+        out.append(f"{C.line}│{R} {txt}{' ' * max(0, inner - visible_len(txt))} {C.line}│{R}")
+    out.append(f"{C.line}╰{'─' * (width - 2)}╯{R}")
+    return out
+
+
+def layout(cards, cols_avail):
+    ncol = 2 if cols_avail >= 110 else 1
+    width = (cols_avail - 2 - (ncol - 1) * 2) // ncol
+    width = max(40, min(width, 78))
+    columns, heights = [[] for _ in range(ncol)], [0] * ncol
+    for c in cards:
+        lines = render_card(c, width)
+        i = heights.index(min(heights))
+        columns[i] += lines
+        heights[i] += len(lines)
+    out = []
+    for r in range(max(heights)):
+        parts = []
+        for col in columns:
+            line = col[r] if r < len(col) else ""
+            parts.append(line + " " * (width - visible_len(line)))
+        out.append(" " + "  ".join(parts))
+    return out
+
+
+def header(title):
+    return f" {B}{C.acc}{title}{R}  {C.mut}{time.strftime('%H:%M:%S')}{R}"
+
+
+# ---------------------------------------------------------------- GPUs tab
+class GpuTab:
+    def __init__(self):
+        self.hist = {}
+
+    def sample(self):
+        cards = []
+        for d in pci_devices(("0x0300", "0x0302", "0x0380")):
+            slot = os.path.basename(d)
+            name, _ = lspci_name(slot) or ("", "")
+            h = self.hist.setdefault(slot, deque([0] * 48, maxlen=48))
+            rows = []
+            if rd(d + "/vendor") == "0x1002":
+                busy = rd(d + "/gpu_busy_percent", "0")
+                h.append(int(busy) if busy.isdigit() else 0)
+                hm = glob.glob(d + "/hwmon/hwmon*")
+                vu, vt = rd(d + "/mem_info_vram_used", "0"), rd(d + "/mem_info_vram_total", "0")
+                rows = [("Load", f"{C.acc}{''.join(SPARK[min(7, v * 8 // 101)] for v in h)}{R} {busy}%"),
+                        ("Temp", temp(hm[0] + "/temp1_input") if hm else "n/a"),
+                        ("VRAM", f"{bar(int(vu) / int(vt) if int(vt) else 0)} {human(int(vu))} / {human(int(vt))}")]
+            else:
+                st = rd(d + "/power/runtime_status", "unknown")
+                if st == "active" and shutil.which("nvidia-smi"):
+                    q = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu,power.draw,memory.used,memory.total",
+                                        "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout
+                    try:
+                        u, t, p, mu, mt = [x.strip() for x in q.split(",")]
+                        h.append(int(float(u)))
+                        rows = [("Load", f"{C.acc}{''.join(SPARK[min(7, v * 8 // 101)] for v in h)}{R} {u}%"),
+                                ("Temp / power", f"{t}°C  ·  {p} W"),
+                                ("VRAM", f"{bar(float(mu) / float(mt))} {mu} / {mt} MiB")]
+                    except ValueError:
+                        rows = [("State", "active")]
+                else:
+                    h.append(0)
+                    rows = [("State", f"{C.acc}asleep{R}  (D3cold, 0 W) - not woken up by this tab"),
+                            ("Wake it", "prime-run <app>   ·   press n for nvtop")]
+            cards.append(card(name or slot, rows))
+        return cards
+
+
+# ---------------------------------------------------------------- loop
+def run(mode):
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    gtab = GpuTab()
+    scroll = 0
+    sys.stdout.write("\033[?25l\033[?1049h")
+    try:
+        tty.setcbreak(fd)
+        next_refresh = 0.0
+        lines = []
+        while True:
+            cols, rows = shutil.get_terminal_size((100, 30))
+            now = time.monotonic()
+            if now >= next_refresh:
+                set_colours()
+                if mode == "gpus":
+                    lines = [header("GPUs"), ""] + layout(gtab.sample(), cols)
+                else:
+                    lines = [header("Hardware"), ""] + layout(hardware_cards(), cols)
+                next_refresh = now + (1.0 if mode == "gpus" else 3.0)
+            body_h = rows - 1
+            scroll = max(0, min(scroll, len(lines) - body_h))
+            foot = f" {C.mut}q quit · j/k scroll · alt+1/2/3 tabs" + (" · n nvtop" if mode == "gpus" else "") + R
+            sys.stdout.write("\033[H\033[2J" + "\n".join(lines[scroll:scroll + body_h]) + f"\033[{rows};1H" + foot)
+            sys.stdout.flush()
+            r, _, _ = select.select([fd], [], [], 0.25)
+            if r:
+                k = os.read(fd, 8).decode(errors="ignore")
+                if k in ("q", "Q"):
+                    break
+                if k in ("j", "\033[B"):
+                    scroll += 1
+                elif k in ("k", "\033[A"):
+                    scroll -= 1
+                elif k in ("n", "N") and mode == "gpus" and shutil.which("nvtop"):
+                    termios.tcsetattr(fd, termios.TCSADRAIN, old)
+                    sys.stdout.write("\033[?1049l\033[?25h")
+                    sys.stdout.flush()
+                    os.execvp("nvtop", ["nvtop"])
+                next_refresh = 0 if k in ("r",) else next_refresh
+    except KeyboardInterrupt:
+        pass
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        sys.stdout.write("\033[?1049l\033[?25h")
+        sys.stdout.flush()
+
+
+def main():
+    arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    if arg in ("-h", "--help"):
+        print(__doc__.strip())
+    elif arg == "--watch":
+        run("hardware")
+    elif arg == "--gpus":
+        run("gpus")
+    else:
+        set_colours()
+        cols = shutil.get_terminal_size((100, 30)).columns
+        print("\n".join([header("Hardware"), ""] + layout(hardware_cards(), cols)))
+
+
+if __name__ == "__main__":
+    main()

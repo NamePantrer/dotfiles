@@ -1,0 +1,7 @@
+[Unit]
+Description=Sakura: random wallpaper + palette
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/sakura-theme random

@@ -1,0 +1,27 @@
+# ReGreet - Sakura v2 "pixel shrine" login screen.
+# The background and CSS are synced from your desktop by sakura-theme into
+# /var/lib/sakura-greeter, so the login screen matches the last wallpaper.
+
+[background]
+path = "/var/lib/sakura-greeter/background.png"
+fit = "Cover"
+
+[GTK]
+application_prefer_dark_theme = true
+cursor_theme_name = "BreezeX-RosePine-Linux"
+cursor_blink = true
+font_name = "DepartureMono Nerd Font 16"
+icon_theme_name = "Papirus-Dark"
+theme_name = "Adwaita"
+
+[commands]
+reboot = ["systemctl", "reboot"]
+poweroff = ["systemctl", "poweroff"]
+
+[appearance]
+greeting_msg = "> WELCOME BACK, TRAVELLER"
+
+[widget.clock]
+format = "%H:%M"
+resolution = "1s"
+label_width = 320

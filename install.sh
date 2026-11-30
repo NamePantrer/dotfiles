@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 桜 Sakura - Hyprland dotfiles installer for Arch Linux
+# Sakura v2 - Hyprland dotfiles installer for Arch Linux
 # (MSI laptop: Ryzen 6000 + Radeon 680M iGPU + RTX 4060 Laptop dGPU).
 #
 # Run as your normal user (sudo via wheel), from the repo directory:
@@ -297,18 +297,33 @@ else
 fi
 
 # ══════════════════════════════════════════════════════════════════════════
-stage "Login screen: greetd + tuigreet (Sakura)"
+stage "Login screen: greetd + ReGreet in cage (pixel shrine)"
 install_file "${REPO_DIR}/system/etc/greetd/config.toml" /etc/greetd/config.toml || true
-install_file "${REPO_DIR}/system/etc/greetd/sakura.vtrgb" /etc/greetd/sakura.vtrgb || true
-install_file "${REPO_DIR}/system/etc/tuigreet/config.toml" /etc/tuigreet/config.toml || true
+install_file "${REPO_DIR}/system/etc/greetd/regreet.toml" /etc/greetd/regreet.toml || true
+install_file "${REPO_DIR}/system/etc/greetd/regreet.css" /etc/greetd/regreet.css || true
+install_file "${REPO_DIR}/system/usr/local/bin/sakura-greeter" /usr/local/bin/sakura-greeter 755 || true
 if install_file "${REPO_DIR}/system/etc/systemd/system/greetd.service.d/10-sakura.conf" \
      /etc/systemd/system/greetd.service.d/10-sakura.conf; then
   run sudo systemctl daemon-reload
 fi
-# tuigreet remembers the last user/session in /var/cache/tuigreet (owned by "greeter")
-run sudo systemd-tmpfiles --create tuigreet.conf 2>/dev/null || true
+# v1 leftovers (tuigreet theme, console palette) are no longer used
+for f in /etc/greetd/sakura.vtrgb /etc/tuigreet/config.toml; do
+  if [[ -e "${f}" ]]; then run sudo mv "${f}" "${f}.sakura-disabled"; info "retired ${f}"; fi
+done
+# ReGreet keeps its state in /var/lib/regreet (tmpfiles from greetd-regreet);
+# /var/lib/sakura-greeter holds the background + CSS that sakura-theme syncs
+# from the desktop, so the login screen matches the last wallpaper.
+run sudo systemd-tmpfiles --create regreet.conf 2>/dev/null || true
 if getent passwd greeter >/dev/null; then
-  run sudo install -d -m 0755 -o greeter -g greeter /var/cache/tuigreet
+  if [[ -d /var/lib/sakura-greeter && -O /var/lib/sakura-greeter ]]; then
+    skip "/var/lib/sakura-greeter exists"
+  else
+    run sudo install -d -m 0755 -o "${USER}" -g "$(id -gn)" /var/lib/sakura-greeter
+    ok "created /var/lib/sakura-greeter (owned by ${USER}, readable by greeter)"
+  fi
+  if [[ ! -s /var/lib/sakura-greeter/background.png ]]; then
+    run install -m 0644 "${REPO_DIR}/config/hypr/wallpapers/01-sakura-torii.png" /var/lib/sakura-greeter/background.png
+  fi
 else
   if (( SKIP_PACKAGES || DRY_RUN )); then
     warn "user 'greeter' missing (is greetd installed?)"
@@ -332,6 +347,55 @@ for dm in sddm gdm lightdm ly lxdm; do
 done
 run sudo systemctl enable greetd.service
 ok "greetd enabled (starts on next boot; the old tty1 Hyprland autostart in ~/.zprofile is replaced)"
+
+# ══════════════════════════════════════════════════════════════════════════
+stage "Quiet boot: no kernel/systemd text over the login screen"
+install_file "${REPO_DIR}/system/etc/sysctl.d/20-sakura-quiet-console.conf" /etc/sysctl.d/20-sakura-quiet-console.conf || true
+QUIET_ARGS="quiet loglevel=3 systemd.show_status=auto rd.udev.log_level=3 vt.global_cursor_default=0"
+add_cmdline() {   # add_cmdline FILE PREFIX: append missing QUIET_ARGS to the line starting with PREFIX
+  local file="$1" prefix="$2" line new a
+  line="$(grep -m1 "^${prefix}" "${file}" || true)"
+  [[ -n "${line}" ]] || return 1
+  new="${line}"
+  for a in ${QUIET_ARGS}; do
+    grep -qw -- "${a%%=*}" <<<"${line}" && continue
+    if [[ "${prefix}" == GRUB_CMDLINE_LINUX_DEFAULT= ]]; then new="${new%\"} ${a}\""; else new="${new} ${a}"; fi
+  done
+  [[ "${new}" == "${line}" ]] && return 1
+  run sudo sed -i "0,/^${prefix}/s|^${prefix}.*|${new//|/\\|}|" "${file}"
+  return 0
+}
+BOOT_CHANGED=0
+if [[ -d /boot/loader/entries ]] && compgen -G "/boot/loader/entries/*.conf" >/dev/null; then
+  for e in /boot/loader/entries/*.conf; do
+    if add_cmdline "${e}" "options"; then ok "systemd-boot: quiet options added to ${e}"; BOOT_CHANGED=1; fi
+  done
+elif [[ -f /etc/default/grub ]]; then
+  if add_cmdline /etc/default/grub "GRUB_CMDLINE_LINUX_DEFAULT="; then
+    run sudo grub-mkconfig -o /boot/grub/grub.cfg && ok "GRUB: quiet options added"
+    BOOT_CHANGED=1
+  fi
+elif [[ -f /etc/kernel/cmdline ]]; then
+  if add_cmdline /etc/kernel/cmdline ""; then ok "UKI: quiet options added to /etc/kernel/cmdline"; REBUILD_INITRAMFS=1; BOOT_CHANGED=1; fi
+else
+  warn "bootloader not detected: add '${QUIET_ARGS}' to the kernel command line yourself"
+fi
+(( BOOT_CHANGED )) || skip "kernel command line already quiet"
+if (( REBUILD_INITRAMFS )) && [[ -f /etc/kernel/cmdline ]]; then run sudo mkinitcpio -P; fi
+
+# ══════════════════════════════════════════════════════════════════════════
+stage "MSI fans + RAM info (no password needed)"
+if install_file "${REPO_DIR}/system/etc/udev/rules.d/90-sakura-msi-ec.rules" /etc/udev/rules.d/90-sakura-msi-ec.rules; then
+  run sudo udevadm control --reload
+  [[ -d /sys/devices/platform/msi-ec ]] && run sudo udevadm trigger --action=add /sys/devices/platform/msi-ec
+fi
+if install_file "${REPO_DIR}/system/etc/systemd/system/sakura-hwinfo.service" /etc/systemd/system/sakura-hwinfo.service; then
+  run sudo systemctl daemon-reload
+fi
+if command -v dmidecode >/dev/null 2>&1; then
+  run sudo systemctl enable --now sakura-hwinfo.service || warn "sakura-hwinfo.service failed (RAM vendor/part number will be missing)"
+fi
+id -nG "${USER}" | grep -qw wheel || warn "${USER} is not in group wheel: fan profile switching will need sudo"
 
 # ══════════════════════════════════════════════════════════════════════════
 AUR_FAILED=()
@@ -467,10 +531,13 @@ done
 
 # ══════════════════════════════════════════════════════════════════════════
 stage "Dotfiles (symlinks, old files backed up to ${BACKUP_DIR/#${HOME}/\~})"
-for d in hypr waybar wofi kitty mako nvim fastfetch satty environment.d; do
+for d in hypr waybar swaync swayosd rofi matugen sakura kitty nvim fastfetch satty environment.d; do
   link "${REPO_DIR}/config/${d}" "${CONFIG_DIR}/${d}"
 done
 link "${REPO_DIR}/config/starship.toml"          "${CONFIG_DIR}/starship.toml"
+link "${REPO_DIR}/config/chromium-flags.conf"    "${CONFIG_DIR}/chromium-flags.conf"
+link "${REPO_DIR}/config/chromium-flags.conf"    "${CONFIG_DIR}/brave-flags.conf"
+link "${REPO_DIR}/config/electron-flags.conf"    "${CONFIG_DIR}/electron-flags.conf"
 link "${REPO_DIR}/config/btop/themes"            "${CONFIG_DIR}/btop/themes"
 link "${REPO_DIR}/config/gtk-3.0/settings.ini"   "${CONFIG_DIR}/gtk-3.0/settings.ini"
 link "${REPO_DIR}/config/gtk-3.0/gtk.css"        "${CONFIG_DIR}/gtk-3.0/gtk.css"
@@ -484,8 +551,44 @@ seed "${REPO_DIR}/config/qt5ct/qt5ct.conf" "${CONFIG_DIR}/qt5ct/qt5ct.conf"
 seed "${REPO_DIR}/config/qt6ct/qt6ct.conf" "${CONFIG_DIR}/qt6ct/qt6ct.conf"
 link "${REPO_DIR}/home/.zshrc"                   "${HOME}/.zshrc"
 link "${REPO_DIR}/home/.zprofile"                "${HOME}/.zprofile"
-link "${REPO_DIR}/home/.local/bin/sakura-sysinfo" "${HOME}/.local/bin/sakura-sysinfo"
-run chmod +x "${REPO_DIR}"/config/hypr/scripts/*.sh "${REPO_DIR}"/config/waybar/scripts/*.sh "${REPO_DIR}/home/.local/bin/sakura-sysinfo"
+for b in "${REPO_DIR}"/home/.local/bin/*; do
+  link "${b}" "${HOME}/.local/bin/$(basename "${b}")"
+done
+for u in "${REPO_DIR}"/config/systemd/user/*; do
+  link "${u}" "${CONFIG_DIR}/systemd/user/$(basename "${u}")"
+done
+run chmod +x "${REPO_DIR}"/config/hypr/scripts/*.sh "${REPO_DIR}"/home/.local/bin/*
+# v1 leftovers that would fight the new setup
+for old in "${CONFIG_DIR}/wofi" "${CONFIG_DIR}/mako"; do
+  if [[ -L "${old}" && ! -e "${old}" ]]; then run rm -f "${old}"; info "removed dangling link ${old/#${HOME}/\~}"; fi
+done
+
+# ══════════════════════════════════════════════════════════════════════════
+stage "Wallpaper palette (matugen) + colour files"
+if (( DRY_RUN )); then
+  printf '  %s[dry-run]%s %s\n' "${M}" "${R}" "sakura-theme init + matugen on the current wallpaper"
+else
+  PATH="${HOME}/.local/bin:${PATH}" "${HOME}/.local/bin/sakura-theme" init || warn "sakura-theme init failed"
+  wp="$(PATH="${HOME}/.local/bin:${PATH}" "${HOME}/.local/bin/sakura-theme" current)"
+  if command -v matugen >/dev/null 2>&1 && [[ -n "${wp}" ]]; then
+    if matugen image "${wp}" -c "${CONFIG_DIR}/matugen/config.toml" -m dark --source-color-index 0 -q; then
+      ok "palette generated from $(basename "${wp}")"
+      printf '%s\n' "${wp}" > "${HOME}/.cache/sakura/wallpaper"
+      cp -f "${HOME}/.cache/sakura/regreet.css" /var/lib/sakura-greeter/regreet.css 2>/dev/null || true
+      cp -f "${wp}" /var/lib/sakura-greeter/background.png 2>/dev/null || true
+    else
+      warn "matugen failed: the shipped fallback palette is used"
+    fi
+  fi
+  PATH="${HOME}/.local/bin:${PATH}" "${HOME}/.local/bin/sakura-avatar" >/dev/null 2>&1 || warn "fastfetch avatar not generated (python-pillow missing?)"
+fi
+if systemctl --user is-enabled --quiet sakura-wallpaper.timer 2>/dev/null; then
+  skip "wallpaper rotation already enabled"
+else
+  run systemctl --user daemon-reload || true
+  run systemctl --user enable sakura-wallpaper.timer || warn "could not enable sakura-wallpaper.timer"
+  ok "random wallpaper every 30 min (toggle in the picker: SUPER+SHIFT+W)"
+fi
 run mkdir -p "${HOME}/Pictures/Screenshots"
 command -v xdg-user-dirs-update >/dev/null 2>&1 && run xdg-user-dirs-update
 
@@ -511,8 +614,9 @@ cat <<DONE
 
   Next:
     1. Reboot:                     systemctl reboot
-    2. Log in on the Sakura greeter (tuigreet starts Hyprland).
-    3. SUPER+F1 shows all keybinds, SUPER+M opens the Sakura Monitor.
+    2. Log in on the Sakura greeter (ReGreet starts Hyprland).
+    3. SUPER+F1 shows all keybinds, SUPER+M opens the Sakura Monitor,
+       SUPER+N quick settings, SUPER+SHIFT+W wallpaper picker.
     4. Check the dGPU sleeps:      cat /sys/bus/pci/devices/${DGPU_PCI:-0000:01:00.0}/power/runtime_status
        Run a game on the RTX:      prime-run %command%   (Steam launch options)
     5. MSI EC (if installed):      ls /sys/devices/platform/msi-ec/   (missing = EC firmware not supported)

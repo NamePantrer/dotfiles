@@ -6,3 +6,4 @@ ffuf                 # web fuzzer (fallback: blackarch/ffuf when the BlackArch r
 burpsuite            # web proxy (fallback: blackarch/burpsuite)
 rose-pine-cursor     # XCursor theme BreezeX-RosePine-Linux
 rose-pine-hyprcursor # hyprcursor theme rose-pine-hyprcursor
+otf-departure-mono-nerd # pixel font: desktop clock, lock + login screen (fallback: Terminess Nerd Font)
