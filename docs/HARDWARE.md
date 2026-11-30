@@ -13,7 +13,7 @@ Realtek RTL8111 Ethernet. Stock `linux` kernel + `linux-headers`.
 | RTX 4060 | `nvidia-open`, `nvidia-utils`, `lib32-nvidia-utils`, `nvidia-settings`, `nvidia-prime`, `opencl-nvidia` | PRIME render offload with `prime-run` |
 | Wi-Fi / BT | `linux-firmware`, `bluez`, `bluez-utils`, `blueman` | MT7921K uses the in-kernel `mt7921e` driver |
 | Audio | `sof-firmware`, PipeWire (`-pulse`, `-alsa`, `-jack`), WirePlumber | |
-| Power | `power-profiles-daemon` (not tlp), `nvidia-powerd` | click the power-profile icon in waybar to cycle profiles |
+| Power | `power-profiles-daemon` (not tlp), `nvidia-powerd` | power profile button in the control centre (`SUPER+N`); the MSI fan profile switches it too |
 | Sensors | `lm_sensors` (`sensors-detect --auto`), `nvtop`, `rocm-smi-lib` (btop AMD GPU panel) | |
 
 ## NVIDIA power management
@@ -42,7 +42,7 @@ to the RTX. If the iGPU node is missing, Hyprland falls back to its own GPU choi
 
 * waybar temperature: `hwmon-path-abs = /sys/devices/pci0000:00/0000:00:18.3/hwmon`,
   `input-filename = temp1_input` (k10temp Tctl), stable across boots.
-* waybar dGPU module and `sakura-sysinfo` only read `power/runtime_status` from sysfs.
+* `sakura-sysinfo` (Hardware / GPUs tabs) only reads `power/runtime_status` from sysfs for the RTX.
 * btop shows only the Radeon by default: its NVIDIA panel uses NVML, which wakes the RTX.
   The GPUs tab starts nvtop only on request (`n`), or right away if the RTX is already awake.
 
@@ -61,13 +61,51 @@ cat /sys/devices/platform/msi-ec/fw_version
 
 MControlCenter also relies on `ec_sys write_support=1` (its package configures that).
 
+### Fan profile and Cooler Boost (`config/hypr/scripts/msi-fan.sh`)
+
+| Profile | `shift_mode` | `fan_mode` | power-profiles-daemon |
+|---|---|---|---|
+| silent | `eco` (or `comfort`) | `silent` (or `auto`) | power-saver |
+| balanced | `comfort` | `auto` | balanced |
+| performance | `sport` / `turbo` | `auto` (or `advanced`) | performance |
+
+Only values listed in `available_shift_modes` / `available_fan_modes` are written, so models
+with fewer modes still work. Cooler Boost writes `cooler_boost` on/off.
+
+* **Bar**: the fan icon in the status pill (left click: next profile, right click: Cooler
+  Boost, middle click: MControlCenter). Tooltip: profile, CPU/GPU fan %, RPM when a hwmon
+  reports `fan*_input`, EC temperatures, Cooler Boost state.
+* **Control centre** (`SUPER+N`): fan profile button + Cooler Boost toggle.
+* **Keys**: `SUPER+ALT+F` next profile, `SUPER+ALT+B` Cooler Boost.
+* **No password**: `/etc/udev/rules.d/90-sakura-msi-ec.rules` gives the `wheel` group write
+  access to `shift_mode`, `fan_mode` and `cooler_boost` when the platform device appears.
+* **No msi-ec** (unsupported EC firmware): the bar module prints nothing (hidden), the two
+  control-centre buttons are dropped when `sakura-theme init` renders the swaync config, and
+  the keys only show a notification.
+* GUI for everything else (fan curves, battery threshold, USB power share): MControlCenter.
+
+### Keyboard backlight
+
+`kbd-backlight.sh` finds the first `*kbd_backlight` LED (`msi::kbd_backlight` on MSI) through
+`brightnessctl`, which goes through systemd-logind (no root, no udev rule). Fn keys
+(`XF86KbdBrightnessUp/Down`, `XF86KbdLightOnOff`) and `SUPER+ALT+K` (on/off) show the level as
+a notification; the control centre has a slider for it. Per-key RGB models: **OpenRGB**
+(`openrgb` in extra) is optional and not installed by default.
+
 ## Login screen
 
-greetd on VT1 with tuigreet. The Linux console only has 16 colors, so tuigreet uses ANSI
-names and `/etc/greetd/sakura.vtrgb` (loaded by a `greetd.service` drop-in through
-`setvtrgb`) remaps those 16 slots to the Sakura palette. Text is Latin-1 only because the
-console font has no CJK glyphs. tuigreet remembers the last user and session in
-`/var/cache/tuigreet`.
+greetd on VT1 starts `/usr/local/bin/sakura-greeter`: **ReGreet** (GTK4) inside the `cage`
+kiosk compositor, on the Radeon only (`WLR_DRM_DEVICES=/dev/dri/sakura-igpu`, the RTX stays
+asleep). It is a graphical surface, so kernel or systemd messages can no longer be printed
+over it; on top of that the install adds `quiet loglevel=3 systemd.show_status=auto
+rd.udev.log_level=3 vt.global_cursor_default=0` to the kernel command line,
+`kernel.printk = 3 3 3 3`, and sends greetd's own output to the journal.
+
+The wallpaper and colours follow the desktop: `sakura-theme` copies the current wallpaper and
+the matugen-generated `regreet.css` to `/var/lib/sakura-greeter/` (owned by you, readable by
+the greeter user). The wallpaper is drawn by the CSS (`background-image`), not by ReGreet's
+image loader, so the optional glycin loaders are not needed. If cage or ReGreet is missing
+the script falls back to tuigreet on a cleared console.
 
 ## Known risks
 
@@ -78,6 +116,15 @@ console font has no CJK glyphs. tuigreet remembers the last user and session in
 * **BlackArch strap.sh** SHA1 is pinned; when BlackArch updates the script, install.sh skips
   the repo with a warning (re-run with `BLACKARCH_SHA1=<new value from blackarch.org/downloads.html>`).
   strap.sh asks interactively before running `pacman -Su`.
-* **Wallpapers** are downscaled to 3840 px wide to keep the repo small.
+* **Wallpapers** are 1920x1080 pixel art (the panel's native size); on a larger external
+  screen awww scales them with nearest-neighbour filtering, so pixels stay sharp but large.
+* **Kernel command line**: install.sh edits `/etc/kernel/cmdline`, systemd-boot entries or
+  `/etc/default/grub` (backups kept) and regenerates the GRUB config / UKI; check
+  `cat /proc/cmdline` after the first reboot.
+* **msi-ec sysfs permissions** are applied by udev when the module binds; if the module loads
+  before the rule exists (first boot after install), run `sudo udevadm trigger -s platform`
+  or reboot.
+* **DepartureMono** (clock, lock and login screen font) comes from the AUR
+  (`otf-departure-mono-nerd`); without it the clock falls back to Terminess Nerd Font.
 * Removing the `kms` hook is the Arch wiki recommendation for NVIDIA; the original file is
   kept as `/etc/mkinitcpio.conf.sakura-bak`.

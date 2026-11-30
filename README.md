@@ -1,10 +1,15 @@
-# 桜 Sakura - Hyprland dotfiles for Arch Linux
+# 桜 Sakura v2 - Hyprland dotfiles for Arch Linux
 
-Rosé Pine + petal pink, rounded corners, soft fade/pop animations and one floating
-"pill" waybar. Built for an **MSI laptop with a Ryzen 6000-class CPU, Radeon 680M iGPU
-(PCI 05:00.0) and RTX 4060 Laptop dGPU (PCI 01:00.0)**, MT7921K Wi-Fi, RTL8111 Ethernet.
+Pixel-art Japanese wallpapers, and **one colour family taken from the current wallpaper**
+(matugen) for everything: bar, control centre, sliders, OSD, launcher, borders, kitty,
+GTK/Qt, btop, lock and login screen. Built for an **MSI laptop with a Ryzen 6000-class CPU,
+Radeon 680M iGPU (PCI 05:00.0) and RTX 4060 Laptop dGPU (PCI 01:00.0)**, Hyprland 0.57 (Lua config).
 
-![preview](docs/preview-sakura.png)
+![desktop](docs/previews/desktop-01.jpg)
+
+| Control centre (palette from wallpaper 02) | Login screen (ReGreet) |
+|---|---|
+| ![control centre](docs/previews/control-centre-02.jpg) | ![login](docs/previews/login-01.jpg) |
 
 ## Install
 
@@ -44,44 +49,45 @@ and logs everything to `~/dotfiles-install.log`.
 ### What install.sh does (stages)
 
 1. **Preflight** - not root, sudo, pacman, network, detects the iGPU/dGPU PCI addresses.
-2. **Conflicts** - removes `pulseaudio`, `jack2`, `gnu-netcat`, `nvidia-open-dkms`, `tlp`, `tlp-rdw` if present (their replacements come next).
+2. **Conflicts** - removes `pulseaudio`, `jack2`, `gnu-netcat`, `nvidia-open-dkms`, `tlp`, `tlp-rdw` if present.
 3. **[multilib]** - enabled in `/etc/pacman.conf` (idempotent, backup kept).
-4. **Packages** - `pacman -Syu --needed` with `packages/pacman.txt`, `multilib.txt`, `security.txt` in one transaction.
-5. **Graphics** - `/etc/modprobe.d/nvidia.conf` (`nvidia_drm modeset=1 fbdev=1`, `NVreg_DynamicPowerManagement=0x03`), NVIDIA runtime-PM udev rules, `/dev/dri/sakura-igpu|dgpu` udev names for `AQ_DRM_DEVICES`, mkinitcpio: `kms` hook out, `amdgpu` in MODULES, `mkinitcpio -P`.
-6. **Login** - greetd + tuigreet (Sakura colors via `setvtrgb`), tty1 autologin and other display managers disabled. `~/.zprofile` no longer starts Hyprland.
-7. **yay** - built from the AUR.
-8. **AUR** - `ffuf`, `burpsuite`, `rose-pine-cursor`, `rose-pine-hyprcursor`; on MSI also `msi-ec-dkms-git` + `mcontrolcenter-bin`. Failures are logged, not fatal.
-9. **BlackArch** - official `strap.sh`, only if its SHA1 matches the pinned value; adds the repo only (no tool groups). Falls back to `blackarch/ffuf` / `blackarch/burpsuite` if the AUR build failed.
-10. **Groups & services** - you join `wireshark` and `docker`; enables NetworkManager, bluetooth, power-profiles-daemon, docker, nvidia-powerd, nvidia-persistenced, greetd; `sensors-detect --auto`.
-11. **Dotfiles** - symlinks into `~/.config`, zsh as login shell.
+4. **Packages** - `pacman -Syu --needed` with `packages/pacman.txt`, `multilib.txt`, `security.txt` in one transaction (live pacman progress).
+5. **Graphics** - NVIDIA runtime PM, `/dev/dri/sakura-igpu|dgpu` names, Hyprland on the Radeon, `mkinitcpio -P`.
+6. **Login screen** - greetd runs ReGreet inside `cage` on the iGPU (`/usr/local/bin/sakura-greeter`); old tuigreet / vtrgb files from v1 are retired; tty1 autologin and other display managers disabled.
+7. **Quiet boot** - `quiet loglevel=3 ...` on the kernel command line (systemd-boot, GRUB or UKI cmdline), `kernel.printk = 3 3 3 3`, greetd output to the journal: no console text over the login screen.
+8. **MSI fans + RAM info** - udev rule so the `wheel` group can switch msi-ec fan modes without a password; `sakura-hwinfo.service` caches `dmidecode -t 17` for the Hardware tab.
+9. **yay**, **AUR** (`otf-departure-mono-nerd`, cursors, `msi-ec-dkms-git` + `mcontrolcenter-bin` on MSI), **BlackArch** (repo only, pinned SHA1).
+10. **Groups & services** - NetworkManager, bluetooth, power-profiles-daemon, docker, nvidia-powerd, greetd, ...
+11. **Dotfiles** - symlinks into `~/.config` and `~/.local/bin`, zsh as login shell.
+12. **Wallpaper palette** - `sakura-theme init`: first matugen run, avatar art for the fetch greeting, 30-minute wallpaper rotation timer.
 
 ## What's inside
 
 | Area | Tool | Notes |
 |---|---|---|
-| Compositor | Hyprland 0.57 (`config/hypr/hyprland.lua`, Lua config) | renders on the Radeon; RTX sleeps (D3cold) until `prime-run` |
-| Bar | waybar | kanji workspaces, CPU / Tctl / RAM / dGPU state; clicks open the Sakura Monitor |
-| Launcher | wofi | `SUPER+Space` |
-| Terminal | kitty | BlexMono Nerd Font, rounded powerline tabs |
-| Notifications | mako | |
-| Lock / idle | hyprlock, hypridle | dim 2.5 min, lock 5 min, screen off 5.5 min, suspend 30 min (battery only) |
-| Wallpaper | hyprpaper 0.8 | 5 sakura photos, random every 15 min ([credits](docs/WALLPAPERS.md)) |
-| Login | greetd + tuigreet | Sakura palette on the console |
-| Screenshots | grim + slurp + satty | `Print`, `SUPER+ALT+Print` opens the satty editor |
-| Monitor | kitty session `sakura-monitor` | tabs **Resources** (btop), **GPUs** (status, nvtop on demand), **Hardware** (`sakura-sysinfo`) |
-| Theming | adw-gtk3-dark + Sakura accents, qt5ct/qt6ct, Papirus-Dark, BreezeX-RosePine cursor, rose-pine-hyprcursor | |
-| Shell | zsh, starship, fzf, zoxide, eza, bat | |
-| Editor | Neovim + lazy.nvim | rose-pine (petal accent), lualine, telescope, treesitter, gitsigns, which-key, autopairs |
-| Also themed | btop, fastfetch | |
+| Compositor | Hyprland 0.57 (`config/hypr/hyprland.lua`) | renders on the Radeon; RTX sleeps (D3cold) until `prime-run` |
+| Palette | matugen 4 (`config/matugen`) | `sakura-theme set/next/random/pick` re-colours every app from the wallpaper |
+| Wallpapers | awww (ex swww) | 6 pixel-art scenes, 1920x1080, picker (`SUPER+SHIFT+W`), rotation timer ([details](docs/WALLPAPERS.md)) |
+| Bar | waybar | end4-style pills, Material Symbols (thin), one network icon, MSI fan profile module |
+| Control centre | swaync | Wi-Fi / Bluetooth / mic / fan profile / Cooler Boost / power profile / wallpaper / lock, volume, screen and keyboard backlight sliders, notifications |
+| OSD | swayosd | volume / brightness / caps lock pill |
+| Launcher / menus | rofi 2 (Wayland) | apps, wallpaper grid, power menu, Wi-Fi, clipboard, keybind cheat sheet |
+| Desktop clock | `sakura-clock` (GTK3 layer-shell) | DepartureMono pixel clock on the wallpaper layer (below windows, click-through); drifts between safe zones every 5 min |
+| Terminal | kitty + fastfetch | greeting with the GitHub avatar as palette-coloured half-block art (interactive shells only) |
+| Lock / idle | hyprlock, hypridle | same "pixel shrine" design as the login screen |
+| Login | greetd + ReGreet (cage) | wallpaper + palette of the last desktop session |
+| Monitor | kitty session `sakura-monitor` | tabs **Resources** (btop), **GPUs** (load graphs), **Hardware** (`sakura-sysinfo` cards) |
+| MSI | msi-ec + MControlCenter | fan profile / Cooler Boost from bar, control centre and keys; keyboard backlight slider and keys |
+| Shell / editor | zsh, starship, fzf, zoxide, eza, bat, Neovim | |
 
 ### Sakura Monitor
 
-`SUPER+M`, or a click on CPU / temperature / memory / dGPU in waybar, opens (or focuses)
-one floating, centered 70% kitty window with three tabs:
+`SUPER+M`, or a click on CPU / temperature / memory in waybar, opens (or focuses) one
+floating kitty window (62% x 72% of the screen, never smaller than 900x560) with three tabs:
 
-* **Resources** - btop (Sakura theme, Radeon GPU panel)
-* **GPUs** - live iGPU stats and RTX power state from sysfs; press `n` for nvtop (wakes the RTX)
-* **Hardware** - `sakura-sysinfo --watch`: CPU, temperatures, GPUs, battery health, MSI EC fans, disks, network, lm_sensors
+* **Resources** - btop with only CPU, memory and processes (fits any window size)
+* **GPUs** - one card per GPU with a load graph; the RTX is shown asleep and is never woken by the tab (`n` opens nvtop)
+* **Hardware** - tidy cards in one or two columns: system, CPU, both GPUs, memory modules, storage, display, network, audio, battery health, MSI EC cooling
 
 Switch tabs with `ctrl+shift+←/→` or `alt+1/2/3`.
 
@@ -93,7 +99,9 @@ Switch tabs with `ctrl+shift+←/→` or `alt+1/2/3`.
 
 ## Keybinds
 
-Full list: [docs/KEYBINDS.md](docs/KEYBINDS.md) (`SUPER+F1` on screen). Most used:
+Full list: [docs/KEYBINDS.md](docs/KEYBINDS.md) (`SUPER+F1` on screen). Every bind holds SUPER,
+except media/XF86 keys and `Print`, so nothing can fire while you type (checked by
+`scripts/check-keybind-conflicts.py`). Most used:
 
 | Keys | Action |
 |---|---|
@@ -101,10 +109,13 @@ Full list: [docs/KEYBINDS.md](docs/KEYBINDS.md) (`SUPER+F1` on screen). Most use
 | `SUPER+Space` | app launcher |
 | `SUPER+E` / `SUPER+B` | Thunar / Firefox |
 | `SUPER+M` | Sakura Monitor |
+| `SUPER+N` | control centre |
+| `SUPER+SHIFT+W` / `SUPER+ALT+W` | wallpaper picker / next wallpaper |
+| `SUPER+ALT+F` / `SUPER+ALT+B` / `SUPER+ALT+K` | fan profile / Cooler Boost / keyboard light |
 | `SUPER+V` | clipboard history |
 | `SUPER+Q` | close window |
 | `SUPER+1..0` / `SUPER+SHIFT+1..0` | workspace / move window |
-| `SUPER+R` | resize mode (arrows / hjkl, `Esc` to leave) |
+| `SUPER+minus` / `SUPER+equal` (+`SHIFT` for height) | resize the focused window |
 | `SUPER+L` / `SUPER+Escape` | lock / power menu |
 | `Print` / `SUPER+ALT+Print` | area screenshot / screenshot + satty |
 | `ALT+SHIFT` | US / RU layout |
@@ -113,13 +124,14 @@ Full list: [docs/KEYBINDS.md](docs/KEYBINDS.md) (`SUPER+F1` on screen). Most use
 
 ```
 install.sh                 installer
-config/                    -> ~/.config (hypr, waybar, wofi, kitty, mako, nvim, btop, fastfetch, gtk, qt, satty, starship)
-home/                      -> ~ (.zshrc, .zprofile, .local/bin/sakura-sysinfo)
-system/etc/                -> /etc (greetd, tuigreet, modprobe.d, udev, systemd drop-in)
+config/                    -> ~/.config (hypr, waybar, swaync, swayosd, rofi, matugen, kitty, fastfetch, btop, gtk, qt, nvim, satty, starship)
+config/sakura/fallback/    palette files used before matugen has run once
+home/                      -> ~ (.zshrc, .zprofile, .local/bin/sakura-*)
+system/                    -> /etc and /usr/local/bin (greetd + ReGreet, quiet console, udev, systemd units)
 packages/                  package lists (pacman, multilib, security, aur, aur-msi, remove-conflicts)
-scripts/verify.sh          all checks (shellcheck, luac, hypr-lint, keybinds, JSON/TOML, packages, language)
+scripts/verify.sh          all checks (shellcheck, luac, hypr-lint, keybinds, JSON/TOML, palette, wallpapers, packages, language)
 scripts/hypr-lint.lua      validates hyprland.lua against the Hyprland 0.57 wiki (scripts/wiki-0.57)
-docs/                      KEYBINDS.md, HARDWARE.md, VERIFY-REPORT.md, WALLPAPERS.md
+docs/                      KEYBINDS.md, HARDWARE.md, VERIFY-REPORT.md, WALLPAPERS.md, previews/
 ```
 
 ## Checks

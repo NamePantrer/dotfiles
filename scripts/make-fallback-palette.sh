@@ -19,4 +19,6 @@ while IFS= read -r f; do
   case "${rel}" in matugen/*|hypr/wallpapers/*) continue ;; esac
   sed "s|${tmp}|@HOME@|g" "${f}" > "${out}/${rel//\//__}"
 done < <(find "${tmp}" -type f)
+# the shipped login-screen CSS (used until the first wallpaper sync) comes from the same run
+cp "${out}/sakura__regreet.css" system/etc/greetd/regreet.css
 ls "${out}"

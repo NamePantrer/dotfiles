@@ -21,7 +21,14 @@
     -gtk-icon-shadow: none;
 }
 
-window { background: @surface; }
+/* Wallpaper via CSS (GTK decodes PNG itself): no dependency on ReGreet's glycin
+   image loader, which Arch's greetd-regreet package does not pull in. */
+window {
+    background-color: @surface;
+    background-image: url("file:///var/lib/sakura-greeter/background.png");
+    background-size: cover;
+    background-position: center;
+}
 
 /* Main login card: a retro RPG dialog box with a two-step pixel border */
 frame.background {
@@ -32,18 +39,26 @@ frame.background {
     padding: 18px 26px;
 }
 
-/* Clock: big pixel digits hanging from the top edge, no box around it */
+/* Clock: a pixel banner hanging from the top edge (readable on bright skies) */
 overlay > frame.background:nth-child(3) {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    margin-top: 72px;
-    padding: 0;
+    background: {{colors.surface.default.rgba | set_alpha: 0.82}};
+    border: 4px solid @outline;
+    border-top: none;
+    box-shadow: 8px 8px 0 {{colors.shadow.default.rgba | set_alpha: 0.35}};
+    margin-top: 0;
+    padding: 6px 34px 2px 34px;
 }
 overlay > frame.background:nth-child(3) label {
-    font-size: 110px;
+    font-size: 96px;
     color: @primary;
-    text-shadow: 6px 6px 0 {{colors.shadow.default.rgba | set_alpha: 0.55}};
+    text-shadow: 5px 5px 0 {{colors.shadow.default.rgba | set_alpha: 0.55}};
+}
+
+/* Bottom row (Reboot / Power Off) on its own small plate */
+overlay > box > box {
+    background: {{colors.surface.default.rgba | set_alpha: 0.85}};
+    border: 4px solid @outline;
+    padding: 2px 8px;
 }
 
 label { color: @subtle; }
@@ -99,7 +114,8 @@ button.destructive-action label { color: @subtle; font-size: 18px; }
 button.destructive-action:hover label { color: @error; }
 togglebutton, button.toggle { min-width: 44px; }
 
-infobar, infobar > revealer > box {
+infobar { background: transparent; border: none; }     /* no stray line while hidden */
+infobar > revealer > box {
     background: @container;
     border: 4px solid @error;
     border-radius: 0;

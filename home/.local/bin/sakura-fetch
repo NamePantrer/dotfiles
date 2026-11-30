@@ -26,7 +26,8 @@ if command -v jq >/dev/null && [[ -r "${pal}" ]]; then
   out="$(ansi "$(jq -r .on_surface "${pal}")")"
 fi
 args=(--color-keys "${key}" --color-title "${title}" --color-output "${out}")
-if [[ -s "${art}" ]]; then
+cols="$(tput cols 2>/dev/null || echo 120)"
+if [[ -s "${art}" ]] && (( cols >= 84 )); then   # narrow window: text only, no wrapped art
   fastfetch "${args[@]}" --logo-type file-raw --logo "${art}" --logo-width 32 --logo-height 16 --logo-padding-top 1
 else
   fastfetch "${args[@]}" --logo-type none

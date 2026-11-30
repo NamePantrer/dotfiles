@@ -60,7 +60,7 @@ c = json.load(open(tpl))
 c.pop("_comment", None)
 bl = sorted(os.path.basename(p) for p in glob.glob("/sys/class/backlight/*"))
 kbd = sorted(os.path.basename(p) for p in glob.glob("/sys/class/leds/*kbd_backlight*"))
-has_ec = os.path.isdir("/sys/devices/platform/msi-ec")
+has_ec = os.path.isdir(os.environ.get("MSI_EC_ROOT", "/sys/devices/platform/msi-ec"))
 wc, widgets = c["widget-config"], c["widgets"]
 for key, found in (("backlight", bl), ("backlight#kbd", kbd)):
     if found:
@@ -183,6 +183,7 @@ cmd_random() {
 
 cmd_pick() {
   pkill -x rofi && exit 0
+  swaync-client -cp >/dev/null 2>&1 || true   # opened from the control centre: close it first
   mapfile -t all < <(walls)
   local thumbs="${CACHE}/thumbs" f t name rot i
   mkdir -p "${thumbs}"

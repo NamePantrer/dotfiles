@@ -1,10 +1,9 @@
 # ReGreet - Sakura v2 "pixel shrine" login screen.
-# The background and CSS are synced from your desktop by sakura-theme into
+# The wallpaper and CSS are synced from your desktop by sakura-theme into
 # /var/lib/sakura-greeter, so the login screen matches the last wallpaper.
 
-[background]
-path = "/var/lib/sakura-greeter/background.png"
-fit = "Cover"
+# No [background] section: the wallpaper is drawn by regreet.css
+# (url /var/lib/sakura-greeter/background.png), see config/matugen/templates/regreet.css.
 
 [GTK]
 application_prefer_dark_theme = true

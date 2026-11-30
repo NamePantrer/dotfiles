@@ -49,11 +49,11 @@
       "image-radius": 12
     },
     "volume": {
-      "label": "󰕾",
+      "label": "volume_up",
       "show-per-app": false
     },
     "backlight": {
-      "label": "󰃠",
+      "label": "light_mode",
       "device": "@SCREEN_BL@",
       "subsystem": "backlight",
       "min": 5
@@ -61,55 +61,55 @@
     "buttons-grid": {
       "actions": [
         {
-          "label": "󰖩",
+          "label": "wifi",
           "type": "toggle",
           "active": false,
-          "command": "sh -c '[ \"$SWAYNC_TOGGLE_STATE\" = true ] && nmcli radio wifi on || nmcli radio wifi off'",
-          "update-command": "sh -c '[ \"$(nmcli radio wifi)\" = enabled ] && echo true || echo false'"
+          "command": "~/.config/hypr/scripts/qs-toggle.sh wifi",
+          "update-command": "~/.config/hypr/scripts/qs-toggle.sh wifi state"
         },
         {
-          "label": "󰂯",
+          "label": "bluetooth",
           "type": "toggle",
           "active": false,
-          "command": "sh -c '[ \"$SWAYNC_TOGGLE_STATE\" = true ] && bluetoothctl power on || bluetoothctl power off'",
-          "update-command": "sh -c 'bluetoothctl show | grep -q \"Powered: yes\" && echo true || echo false'"
+          "command": "~/.config/hypr/scripts/qs-toggle.sh bt",
+          "update-command": "~/.config/hypr/scripts/qs-toggle.sh bt state"
         },
         {
-          "label": "󰍭",
+          "label": "mic_off",
           "type": "toggle",
           "active": false,
-          "command": "sh -c '[ \"$SWAYNC_TOGGLE_STATE\" = true ] && wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1 || wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0'",
-          "update-command": "sh -c 'wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED && echo true || echo false'"
+          "command": "~/.config/hypr/scripts/qs-toggle.sh mic",
+          "update-command": "~/.config/hypr/scripts/qs-toggle.sh mic state"
         },
         {
-          "label": "󰈐",
+          "label": "mode_fan",
           "command": "~/.config/hypr/scripts/msi-fan.sh cycle",
           "requires": "msi-ec"
         },
         {
-          "label": "󰹄",
+          "label": "cyclone",
           "type": "toggle",
           "active": false,
           "requires": "msi-ec",
-          "command": "sh -c '[ \"$SWAYNC_TOGGLE_STATE\" = true ] && ~/.config/hypr/scripts/msi-fan.sh boost on || ~/.config/hypr/scripts/msi-fan.sh boost off'",
-          "update-command": "~/.config/hypr/scripts/msi-fan.sh boost-state"
+          "command": "~/.config/hypr/scripts/qs-toggle.sh boost",
+          "update-command": "~/.config/hypr/scripts/qs-toggle.sh boost state"
         },
         {
-          "label": "󰐥",
+          "label": "speed",
           "command": "~/.config/hypr/scripts/powerprofile.sh"
         },
         {
-          "label": "󰹑",
-          "command": "sh -c 'swaync-client -cp; sakura-theme pick'"
+          "label": "wallpaper",
+          "command": "sakura-theme pick"
         },
         {
-          "label": "󰌾",
-          "command": "sh -c 'swaync-client -cp; loginctl lock-session'"
+          "label": "lock",
+          "command": "loginctl lock-session"
         }
       ]
     },
     "backlight#kbd": {
-      "label": "󰌌",
+      "label": "keyboard",
       "device": "@KBD_LED@",
       "subsystem": "leds",
       "min": 0

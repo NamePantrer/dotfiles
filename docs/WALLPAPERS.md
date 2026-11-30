@@ -1,19 +1,35 @@
-# Wallpapers: Sakura
+# Wallpapers: pixel-art Japan
 
-All files were checked as real images. The originals are 4K-8K landscape photos;
-for the repo they were downscaled to 3840 px wide (JPEG quality 88, about 13 MB total).
+Six original scenes, 1920x1080 (the laptop panel's native size), in `config/hypr/wallpapers/`:
 
-| File | Size in repo | Original | Source | Author / subject | License |
-|---|---|---|---|---|---|
-| `01-sakura-night-lights.jpg` | 3840×2560 | 6000×4000 | [Pexels #31639173](https://www.pexels.com/photo/31639173/) | Yilin Mo, cherry blossoms at night | [Pexels License](https://www.pexels.com/license/) |
-| `02-sakura-bridge-river.jpg` | 3840×2561 | 8192×5464 | [Pexels #16154009](https://www.pexels.com/photo/16154009/) | Bridge and river among cherry trees | [Pexels License](https://www.pexels.com/license/) |
-| `03-sakura-kamo-river.jpg` | 3840×2557 | 7040×4688 | [Pexels #31791448](https://www.pexels.com/photo/31791448/) | Cherry blossoms along the Kamo river, Kyoto | [Pexels License](https://www.pexels.com/license/) |
-| `04-sakura-fuji-blossoms.jpg` | 3840×2743 | 5337×3813 | [Pexels #31071545](https://www.pexels.com/photo/31071545/) | Mount Fuji and cherry blossoms, Shizuoka | [Pexels License](https://www.pexels.com/license/) |
-| `05-sakura-mountain-landscape.jpg` | 3840×2448 | 8192×5222 | [Pexels #35750594](https://www.pexels.com/photo/35750594/) | Spring mountain landscape with cherry trees | [Pexels License](https://www.pexels.com/license/) |
+| File | Scene | Palette it produces (matugen) |
+|---|---|---|
+| `01-sakura-torii.png` | torii gate and cherry tree at dusk | pink (also the fallback palette) |
+| `02-neon-alley.png` | rainy neon alley, Tokyo skyline | periwinkle blue |
+| `03-fuji-sunset.png` | Mount Fuji and pagoda at sunset | peach / orange |
+| `04-bamboo-shrine.png` | bamboo forest shrine | green |
+| `05-winter-pagoda.png` | snowy pagoda under a full moon | ice blue |
+| `06-autumn-temple.png` | temple and red bridge in autumn | warm orange |
 
-Downloaded on 2026-11-30. Authors other than Yilin Mo (present in EXIF) are listed
-on the Pexels pages; the license does not require attribution.
+## How they were made
 
-hyprpaper picks a random one every 15 minutes; right-click the waybar clock
-(or run `~/.config/hypr/scripts/wallpaper-next.sh`) for the next one. Drop more
-`.jpg`/`.png` files into `config/hypr/wallpapers/` to add your own.
+The scenes were AI-generated for this repo (no third-party photos or artwork), then turned
+into true pixel art with `scripts/pixelize.py`: downscale to a 480x270 logical grid, quantize
+to 48 colours (median cut, no dithering), scale back up 4x with nearest neighbour, so every
+logical pixel is a crisp 4x4 block. `scripts/verify.sh` checks the size and the block grid.
+
+## Desktop clock safe zones
+
+`zones.json` lists, per wallpaper, hand-picked areas (fractions of the screen) where the
+desktop clock may sit without covering the scene's subject (torii, Fuji, pagoda, ...). The
+clock drifts between them every 5 minutes and picks a dark or light tone from the brightness
+under it. For a wallpaper without an entry, `sakura-zones` finds calm areas automatically
+(low edge density, away from the most salient region).
+
+## Use your own
+
+1. `scripts/pixelize.py my.jpg config/hypr/wallpapers/07-my-scene.png` (optional, for the
+   pixel look; any PNG/JPG works).
+2. `sakura-theme set config/hypr/wallpapers/07-my-scene.png` - sets it and re-colours
+   everything. `SUPER+SHIFT+W` opens the picker; the picker's last entry toggles the
+   30-minute random rotation (`sakura-wallpaper.timer`).

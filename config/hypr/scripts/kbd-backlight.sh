@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keyboard backlight (Fn keys / SUPER+ALT+Up/Down): brightnessctl on the
+# Keyboard backlight (Fn keys = XF86KbdBrightnessUp/Down/LightOnOff, SUPER+ALT+K toggles): brightnessctl on the
 # first *kbd_backlight LED (msi::kbd_backlight on MSI). brightnessctl talks to
 # systemd-logind, so no root or udev rule is needed.
 #   kbd-backlight.sh up|down|toggle|get

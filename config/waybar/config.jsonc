@@ -130,14 +130,14 @@
   "network": {
     "format-wifi": "{icon}",
     "format-icons": [
-      "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>network_wifi_1_bar</span>",
-      "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>network_wifi_2_bar</span>",
-      "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>network_wifi_3_bar</span>",
-      "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>signal_wifi_4_bar</span>"
+      "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>wifi_1_bar</span>",
+      "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>wifi_2_bar</span>",
+      "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>wifi</span>",
+      "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>wifi</span>"
     ],
     "format-ethernet": "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>lan</span>",
     "format-linked": "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>lan</span>",
-    "format-disconnected": "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>signal_wifi_off</span>",
+    "format-disconnected": "<span font_family='Material Symbols Rounded' font_weight='300' size='13pt' rise='-3pt'>wifi_off</span>",
     "tooltip-format-wifi": "{essid}  {signalStrength}%\n{ipaddr}/{cidr}",
     "tooltip-format-ethernet": "{ifname}  {ipaddr}/{cidr}",
     "tooltip-format-disconnected": "offline",

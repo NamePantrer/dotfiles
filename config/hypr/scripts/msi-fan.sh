@@ -75,7 +75,7 @@ status() {
   case "${p}" in
     silent) icon="mode_fan_off" ;;
     performance) icon="mode_fan" ;;
-    *) icon="toys_fan" ;;
+    *) icon="mode_fan" ;;
   esac
   [[ "${b}" == on ]] && icon="cyclone"
   tip="Fan profile: ${p}\nCPU fan  $(fan_line cpu)\nGPU fan  $(fan_line gpu)\nCooler Boost: ${b:-n/a}\n\nclick: next profile · right click: Cooler Boost · middle: MControlCenter"
