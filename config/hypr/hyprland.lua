@@ -91,6 +91,16 @@ end
 -------------
 ---- ENV ----
 -------------
+-- greetd/ReGreet sessions do not read ~/.zprofile: put ~/.local/bin (sakura-theme,
+-- sakura-clock, ...) on PATH for everything Hyprland starts (autostart, binds).
+-- Guarded so `hyprctl reload` does not prepend it again.
+do
+    local path   = os.getenv("PATH") or "/usr/local/bin:/usr/bin"
+    local locbin = home .. "/.local/bin"
+    if not string.find(":" .. path .. ":", ":" .. locbin .. ":", 1, true) then
+        hl.env("PATH", locbin .. ":" .. path)
+    end
+end
 hl.env("XCURSOR_THEME", "BreezeX-RosePine-Linux")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_THEME", "rose-pine-hyprcursor")

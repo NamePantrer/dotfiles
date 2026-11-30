@@ -36,4 +36,10 @@ if (( kitty_gfx && cols >= 80 )) && read -r lc lr png < <(sakura-avatar --fit 2>
 elif (( cols >= 116 )) && [[ -s "${cache}/avatar.txt" ]]; then
   logo=(--logo-type file-raw --logo "${cache}/avatar.txt" --logo-width 64 --logo-height 32)
 fi
-fastfetch "${args[@]}" "${logo[@]}"
+# A config error (e.g. a key renamed by a newer fastfetch) makes fastfetch exit
+# before printing anything: then show the avatar with the built-in modules.
+if ! fastfetch "${args[@]}" "${logo[@]}" 2>"${cache}/fastfetch.err"; then
+  fastfetch "${args[@]}" "${logo[@]}" --config none \
+    -s title:break:memory:disk:cpuusage:battery:uptime 2>/dev/null || true
+  printf '\e[90m(fastfetch config error, see %s)\e[0m\n' "${cache/#${HOME}/\~}/fastfetch.err"
+fi

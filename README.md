@@ -120,6 +120,14 @@ except media/XF86 keys and `Print`, so nothing can fire while you type (checked 
 | `Print` / `SUPER+ALT+Print` | area screenshot / screenshot + satty |
 | `ALT+SHIFT` | US / RU layout |
 
+## Troubleshooting
+
+* **No wallpaper / no desktop clock after login**: see `~/.cache/sakura/autostart.log`
+  and `~/.cache/sakura/clock.log`. `sakura-theme restore` re-applies the current
+  wallpaper and palette; `sakura-theme next` switches to the next one.
+* **No fetch greeting in kitty**: `fastfetch` alone shows config errors;
+  `~/.cache/sakura/fastfetch.err` keeps the last one.
+
 ## Repo layout
 
 ```

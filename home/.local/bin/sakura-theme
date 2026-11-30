@@ -11,6 +11,9 @@
 #
 # Colours come from matugen (Material You, one colour family per wallpaper).
 set -euo pipefail
+# Started from Hyprland autostart or the systemd timer, PATH may lack ~/.local/bin:
+# make the sibling helpers (sakura-avatar, ...) reachable either way.
+PATH="$(dirname "$(readlink -f "$0")"):${HOME}/.local/bin:${PATH}"
 
 WALL_DIR="${HOME}/.config/hypr/wallpapers"
 CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura"
@@ -25,7 +28,11 @@ walls() {
   find -L "${WALL_DIR}" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) | sort
 }
 
-current() { cat "${STATE}" 2>/dev/null || walls | head -n1; }
+current() {   # last wallpaper if it still exists, else the first one
+  local c; c="$(cat "${STATE}" 2>/dev/null || true)"
+  if [[ -n "${c}" && -r "${c}" ]]; then printf '%s\n' "${c}"; else walls | head -n1; fi
+}
+FALLBACK_MARK="${CACHE}/palette-is-fallback"   # set while the shipped palette is in use
 
 # generated file -> fallback file (same base name inside config/sakura/fallback)
 GENERATED=(
@@ -86,6 +93,7 @@ cmd_init() {
     [[ -r "${fb}" ]] || continue
     mkdir -p "$(dirname "${f}")"
     sed "s|@HOME@|${HOME}|g" "${fb}" > "${f}"
+    [[ "${f}" == */sakura/palette.json ]] && : > "${FALLBACK_MARK}"
   done
 }
 
@@ -93,17 +101,34 @@ palette() {   # $1 = image -> run matugen; fall back to the shipped palette on f
   if command -v matugen >/dev/null 2>&1 &&
      matugen image "$1" -c "${HOME}/.config/matugen/config.toml" -m dark \
        --source-color-index 0 --resize-filter nearest -q 2>>"${CACHE}/matugen.log"; then
+    rm -f "${FALLBACK_MARK}"
     return 0
   fi
   log "matugen failed (see ${CACHE}/matugen.log); keeping the previous colours"
   cmd_init
 }
 
+awww_ready() {   # start awww-daemon if needed and wait for it (first login can be slow)
+  command -v awww >/dev/null 2>&1 && command -v awww-daemon >/dev/null 2>&1 || return 1
+  awww query >/dev/null 2>&1 && return 0
+  pgrep -x awww-daemon >/dev/null || (setsid awww-daemon >/dev/null 2>&1 &)
+  for _ in $(seq 100); do awww query >/dev/null 2>&1 && return 0; sleep 0.1; done
+  return 1
+}
+
 show_wallpaper() {   # $1 = image, $2 = animate (1/0)
-  command -v awww >/dev/null 2>&1 || return 0
-  if ! awww query >/dev/null 2>&1; then
-    (setsid awww-daemon >/dev/null 2>&1 &)
-    for _ in $(seq 40); do awww query >/dev/null 2>&1 && break; sleep 0.05; done
+  if ! awww_ready; then   # fallback: swaybg (or hyprpaper) when awww is missing or broken
+    log "awww not available; trying swaybg / hyprpaper"
+    if command -v swaybg >/dev/null 2>&1; then
+      pkill -x swaybg 2>/dev/null || true
+      (setsid swaybg -i "$1" -m fill >/dev/null 2>&1 &)
+    elif command -v hyprpaper >/dev/null 2>&1; then
+      pgrep -x hyprpaper >/dev/null || { (setsid hyprpaper >/dev/null 2>&1 &); sleep 1; }
+      hyprctl hyprpaper wallpaper ",$1,cover" >/dev/null 2>&1 || log "hyprpaper failed"
+    else
+      log "no wallpaper daemon (install awww)"
+    fi
+    return 0
   fi
   local args=(img "$1" --resize crop --filter Nearest)
   if [[ "$2" == 1 ]]; then
@@ -209,6 +234,23 @@ cmd_pick() {
   apply "${all[${idx}]}" 1
 }
 
+cmd_restore() {   # login: wallpaper at once; palette only if it does not match the wallpaper yet
+  cmd_init
+  local img; img="$(current)"
+  [[ -n "${img}" ]] || { log "no wallpapers in ${WALL_DIR}"; return 0; }
+  img="$(readlink -f "${img}")"
+  printf '%s\n' "${img}" > "${STATE}"
+  show_wallpaper "${img}" 0
+  local pimg=""
+  pimg="$(jq -r '.image // empty' "${HOME}/.config/sakura/palette.json" 2>/dev/null || true)"
+  if [[ -e "${FALLBACK_MARK}" || "$(readlink -f "${pimg:-/nonexistent}" 2>/dev/null)" != "${img}" ]]; then
+    palette "${img}"
+    sakura-avatar >/dev/null 2>&1 || true
+    reload_apps
+    sync_greeter "${img}"
+  fi
+}
+
 cmd_rotate() {
   case "${1:-status}" in
     on)  systemctl --user enable --now sakura-wallpaper.timer
@@ -226,7 +268,7 @@ case "${1:-}" in
   random)  cmd_random ;;
   pick)    cmd_pick ;;
   rotate)  cmd_rotate "${2:-status}" ;;
-  restore) cmd_init; img="$(current)"; [[ -n "${img}" ]] && { show_wallpaper "${img}" 0; [[ -s "${HOME}/.config/sakura/palette.json" ]] || palette "${img}"; } ;;
+  restore) cmd_restore ;;
   init)    cmd_init ;;
   current) current ;;
   *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;

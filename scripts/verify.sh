@@ -242,6 +242,14 @@ check "sakura-clock: bottom layer (below windows), click-through" \
   "grep -q 'Layer.BOTTOM' home/.local/bin/sakura-clock && grep -q 'input_shape_combine_region' home/.local/bin/sakura-clock"
 check "sakura-clock: no idle drift timer, moves only on a wallpaper change" \
   "! grep -qE 'timeout_add_seconds\\(self\\.dwell|next_zone|--dwell' home/.local/bin/sakura-clock && grep -q 'changed_image' home/.local/bin/sakura-clock"
+check "session PATH has ~/.local/bin (greetd does not read ~/.zprofile): hyprland.lua env + autostart" \
+  "grep -q 'hl.env(\"PATH\"' config/hypr/hyprland.lua && grep -q 'export PATH=\"\${BIN}:\${PATH}\"' config/hypr/scripts/autostart.sh && grep -q '\"\${BIN}/sakura-theme\" restore' config/hypr/scripts/autostart.sh && grep -q '\"\${BIN}/sakura-clock\"' config/hypr/scripts/autostart.sh"
+check "login restore: waits for awww-daemon, swaybg/hyprpaper fallback, re-runs matugen when the palette does not match" \
+  "grep -q 'awww_ready' home/.local/bin/sakura-theme && grep -q 'swaybg' home/.local/bin/sakura-theme && grep -q 'FALLBACK_MARK' home/.local/bin/sakura-theme && grep -q 'restore) cmd_restore' home/.local/bin/sakura-theme"
+check "fastfetch config uses current key names (no charElapsed / charTotal / borderLeft / borderRight)" \
+  "! grep -qE 'charElapsed|charTotal|borderLeft|borderRight' config/fastfetch/config.jsonc && grep -q '\"char\": { \"elapsed\"' config/fastfetch/config.jsonc"
+check "sakura-fetch survives a fastfetch config error (falls back to built-in modules)" \
+  "grep -q -- '--config none' home/.local/bin/sakura-fetch"
 check "sakura-clock autostarts" "grep -q sakura-clock config/hypr/scripts/autostart.sh"
 check "fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session" \
   "[[ -s config/fastfetch/avatar.png ]] && grep -q sakura-fetch home/.zshrc && grep -q 'SAKURA_NO_FETCH=1 btop' config/kitty/monitor.session"
