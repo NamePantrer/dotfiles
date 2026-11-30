@@ -245,8 +245,10 @@ check "sakura-clock: no idle drift timer, moves only on a wallpaper change" \
 check "sakura-clock autostarts" "grep -q sakura-clock config/hypr/scripts/autostart.sh"
 check "fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session" \
   "[[ -s config/fastfetch/avatar.png ]] && grep -q sakura-fetch home/.zshrc && grep -q 'SAKURA_NO_FETCH=1 btop' config/kitty/monitor.session"
-check "fetch avatar: ASCII art only (no image protocol), palette-coloured from avatar-art.json" \
-  "! grep -qE 'kitty-direct|logo-type kitty|chafa|sixel' home/.local/bin/sakura-fetch && grep -q 'logo-type file-raw' home/.local/bin/sakura-fetch && python3 -c 'import json,sys; d=json.load(open(\"config/fastfetch/avatar-art.json\")); c,r=d[\"chars\"],d[\"roles\"]; sys.exit(not (len(c)==len(r) and all(len(x)==len(y)<=40 for x,y in zip(c,r)) and all(ord(ch)<128 for x in c for ch in x) and any(\"TBOPOlllOK\" in x for x in c)))'"
+check "fetch avatar: ASCII art only, coloured with the matugen tokens via kitty ANSI slots (recolours live)" \
+  "! grep -qE 'kitty-direct|logo-type kitty|chafa|sixel' home/.local/bin/sakura-fetch && grep -q 'logo-type file-raw' home/.local/bin/sakura-fetch && python3 -c 'import json,sys; d=json.load(open(\"config/fastfetch/avatar-art.json\")); c,r=d[\"chars\"],d[\"roles\"]; sys.exit(not (len(c)==len(r) and all(len(x)==len(y)<=40 for x,y in zip(c,r)) and all(ord(ch)<128 for x in c for ch in x) and any(\"TBOPOlllOK\" in x for x in c) and set(d[\"roles_to_palette\"].values()) <= {\"primary\",\"secondary\",\"tertiary\",\"on_surface\",\"outline\"}))' && ! grep -q '38;2' home/.local/bin/sakura-avatar home/.local/bin/sakura-fetch"
+check "kitty ANSI slots used by the fetch art carry the matching matugen tokens (4 primary, 3 secondary, 2 tertiary, 8 outline, 15 on_surface)" \
+  "t=config/matugen/templates/kitty.conf; grep -qE '^color4 +\\{\\{colors\\.primary\\.' \$t && grep -qE '^color3 +\\{\\{colors\\.secondary\\.' \$t && grep -qE '^color2 +\\{\\{colors\\.tertiary\\.' \$t && grep -qE '^color8 +\\{\\{colors\\.outline\\.' \$t && grep -qE '^color15 +\\{\\{colors\\.on_surface\\.' \$t"
 check "msi-fan.sh status hides the module when msi-ec is missing" \
   "[[ -d /sys/devices/platform/msi-ec || \"\$(bash config/hypr/scripts/msi-fan.sh status)\" == '{\"text\": \"\"}' ]]"
 check "udev rule: wheel may switch fan modes without a password" "grep -q 'chgrp wheel' system/etc/udev/rules.d/90-sakura-msi-ec.rules"

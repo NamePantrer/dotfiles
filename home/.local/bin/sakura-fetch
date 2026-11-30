@@ -1,31 +1,25 @@
 #!/usr/bin/env bash
 # sakura-fetch - greeting for interactive kitty shells (called from ~/.zshrc).
 # fastfetch with the GitHub avatar as ASCII art (text characters only, no images),
-# coloured per character from the wallpaper palette; text only in narrow windows.
+# coloured per character with the wallpaper palette (kitty ANSI slots filled by
+# matugen); text only in narrow windows.
 set -uo pipefail
 command -v fastfetch >/dev/null || exit 0
 art="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura/avatar.txt"
-pal="${HOME}/.config/sakura/palette.json"
-[[ -s "${art}" ]] || sakura-avatar >/dev/null 2>&1 || true
+src="${HOME}/.config/fastfetch/avatar-art.json"
+# (re)build the coloured art when it is missing or the art file changed
+if [[ ! -s "${art}" || "${src}" -nt "${art}" ]]; then sakura-avatar >/dev/null 2>&1 || true; fi
 
-ansi() {   # "#rrggbb" -> "38;2;r;g;b"
-  local h="${1#\#}"
-  printf '38;2;%d;%d;%d' "0x${h:0:2}" "0x${h:2:2}" "0x${h:4:2}"
-}
+# Colours are kitty's ANSI slots, which matugen fills from the wallpaper palette
+# (config/matugen/templates/kitty.conf): 34 primary, 33 secondary, 32 tertiary,
+# 35 primary_fixed_dim, 90 outline, 30 surface_container_high, 97 on_surface.
+# sakura-theme reloads kitty on every wallpaper change, so a greeting that is
+# already on screen recolours live together with the bar and the borders.
 if [[ "${1:-}" == "--swatches" ]]; then   # one row of palette swatches for fastfetch
-  if ! command -v jq >/dev/null || [[ ! -r "${pal}" ]]; then exit 0; fi
-  for k in primary secondary tertiary primary_container outline surface_container_highest; do
-    printf '\e[%sm━━━\e[0m ' "$(ansi "$(jq -r ".${k}" "${pal}")")"
-  done
+  for c in 34 33 32 35 90 30; do printf '\e[%sm━━━\e[0m ' "${c}"; done
   exit 0
 fi
-key="38;2;247;177;222"; title="$key"; out="38;2;237;223;228"
-if command -v jq >/dev/null && [[ -r "${pal}" ]]; then
-  key="$(ansi "$(jq -r .primary "${pal}")")"
-  title="$(ansi "$(jq -r .primary "${pal}")")"
-  out="$(ansi "$(jq -r .on_surface "${pal}")")"
-fi
-args=(--color-keys "${key}" --color-title "${title}" --color-output "${out}")
+args=(--color-keys "1;34" --color-title "1;34" --color-output "97")
 cols="$(tput cols 2>/dev/null || echo 120)"
 # --pipe false keeps colours: some fastfetch builds misdetect the kitty pty as a pipe
 [[ -t 1 ]] && args+=(--pipe false)

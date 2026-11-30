@@ -4,8 +4,12 @@
 Source: ~/.config/fastfetch/avatar-art.json, character art of the GitHub
 avatar (github.com/NamePantrer.png): plain ASCII characters plus a role per
 cell (outline, cream, strawberry, label, ...). Each role gets a colour from the
-current wallpaper palette (~/.config/sakura/palette.json), written as truecolor
-ANSI to ~/.cache/sakura/avatar.txt for `fastfetch --logo-type file-raw`.
+wallpaper palette: the same matugen tokens the bar, borders and kitty use
+(primary, secondary, tertiary, on_surface, outline). They are written as
+kitty's ANSI colour slots, which matugen fills from palette.json
+(config/matugen/templates/kitty.conf), so the art recolours live in every
+open kitty window when sakura-theme switches the wallpaper and reloads kitty.
+Output: ~/.cache/sakura/avatar.txt for `fastfetch --logo-type file-raw`.
 The block's corners are trimmed on a rounded rectangle (18% radius).
 
 Usage: sakura-avatar [--print]
@@ -17,18 +21,14 @@ import sys
 
 HOME = os.path.expanduser("~")
 ART = os.path.join(HOME, ".config/fastfetch/avatar-art.json")
-PAL = os.path.join(HOME, ".config/sakura/palette.json")
 OUT = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "sakura", "avatar.txt")
-FALLBACK = {"primary": "#f7b1de", "primary_fixed_dim": "#f7b1de", "secondary": "#d9bfcc",
-            "tertiary": "#f5b8a0", "error": "#ffb4ab", "on_surface": "#eddfe4",
-            "on_surface_variant": "#d4c2ca", "outline": "#9d8d94"}
+# palette token -> SGR code of the kitty slot matugen fills with that token
+TOKEN_SGR = {"primary": "34", "secondary": "33", "tertiary": "32", "outline": "90", "on_surface": "97"}
 RADIUS = 0.18
 
 
-def ansi(hexstr, bold=False):
-    h = hexstr.lstrip("#")
-    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
-    return "\033[%s38;2;%d;%d;%dm" % ("1;" if bold else "", r, g, b)
+def sgr(token, bold=False):
+    return "\033[%s%sm" % ("1;" if bold else "", TOKEN_SGR.get(token, TOKEN_SGR["primary"]))
 
 
 def in_rounded_block(r, q, rows, cols):
@@ -46,12 +46,6 @@ def main():
             art = json.load(f)
     except (OSError, ValueError):
         return 1
-    pal = dict(FALLBACK)
-    try:
-        with open(PAL) as f:
-            pal.update(json.load(f))
-    except (OSError, ValueError):
-        pass
     chars, roles, keys = art["chars"], art["roles"], art["roles_to_palette"]
     rows, cols = len(chars), max(len(c) for c in chars)
     lines = []
@@ -62,7 +56,7 @@ def main():
             if ch == " " or k == "." or not in_rounded_block(r, q, rows, cols):
                 out.append(" ")
                 continue
-            esc = ansi(pal.get(keys.get(k, "primary"), FALLBACK["primary"]), k in art.get("bold", ""))
+            esc = sgr(keys.get(k, "primary"), k in art.get("bold", ""))
             if esc != cur:
                 out.append("\033[0m" + esc)
                 cur = esc

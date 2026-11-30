@@ -5,9 +5,10 @@
     "Silhouette and colour regions were traced from avatar.png with scripts/trace-avatar.py,",
     "then hand-cleaned (straight walls, centred strawberry and label, no speckle).",
     "roles: E outline, F foil/spoon, C cream, S strawberry, G green band/leaves, B blue band,",
-    "P purple band, T label, K prompt, . empty. sakura-avatar colours each role from the palette."
+    "P purple band, T label, K prompt, . empty. Colours are the same matugen tokens as the bar,",
+    "borders and kitty (primary, secondary, tertiary, on_surface, outline), emitted as kitty ANSI slots."
   ],
-  "roles_to_palette": {"E": "primary", "F": "on_surface_variant", "C": "on_surface", "S": "error", "G": "tertiary", "B": "secondary", "P": "primary_fixed_dim", "T": "tertiary", "K": "outline"},
+  "roles_to_palette": {"E": "primary", "F": "outline", "C": "on_surface", "S": "tertiary", "G": "secondary", "B": "primary", "P": "tertiary", "T": "secondary", "K": "outline"},
   "bold": "T",
   "chars": [
     "       ________                       ",
