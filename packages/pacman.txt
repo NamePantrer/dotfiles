@@ -37,7 +37,7 @@ noto-fonts noto-fonts-cjk noto-fonts-emoji adobe-source-han-sans-jp-fonts
 
 # Shell and CLI tools
 zsh zsh-autosuggestions zsh-syntax-highlighting zsh-completions starship neovim
-git base-devel btop fastfetch chafa unzip python xdg-user-dirs
+git base-devel btop fastfetch unzip python xdg-user-dirs
 eza bat fzf zoxide ripgrep fd jq wget curl man-db
 
 # GTK / Qt theming

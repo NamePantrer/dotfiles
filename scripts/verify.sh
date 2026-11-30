@@ -32,7 +32,7 @@ if command -v zsh >/dev/null 2>&1; then
 fi
 
 section "Python tools: py_compile + executable"
-for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar; do
+for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar scripts/trace-avatar.py; do
   if python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "${f}" && [[ -x "${f}" ]]; then pass "python ${f}"; else fail "python ${f}"; fi
 done
 
@@ -115,7 +115,7 @@ def strip_jsonc(text):
     return "".join(out)
 
 bad = 0
-for f in ["config/waybar/config.jsonc", "config/fastfetch/config.jsonc", "keybinds.json",
+for f in ["config/waybar/config.jsonc", "config/fastfetch/config.jsonc", "config/fastfetch/avatar-art.json", "keybinds.json",
           "config/swaync/config.template.json", "config/hypr/wallpapers/zones.json"]:
     try: json.loads(strip_jsonc(open(f).read())); print(f"  PASS  JSON {f}")
     except Exception as e: print(f"  FAIL  JSON {f}: {e}"); bad = 1
@@ -245,8 +245,8 @@ check "sakura-clock: no idle drift timer, moves only on a wallpaper change" \
 check "sakura-clock autostarts" "grep -q sakura-clock config/hypr/scripts/autostart.sh"
 check "fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session" \
   "[[ -s config/fastfetch/avatar.png ]] && grep -q sakura-fetch home/.zshrc && grep -q 'SAKURA_NO_FETCH=1 btop' config/kitty/monitor.session"
-check "fetch avatar: kitty graphics protocol (rounded, soft) with a chafa / half-block text fallback" \
-  "grep -q 'logo-type kitty-direct' home/.local/bin/sakura-fetch && grep -q 'logo-type file-raw' home/.local/bin/sakura-fetch && grep -q 'rounded_rectangle' home/.local/bin/sakura-avatar && grep -qw chafa packages/pacman.txt"
+check "fetch avatar: ASCII art only (no image protocol), palette-coloured from avatar-art.json" \
+  "! grep -qE 'kitty-direct|logo-type kitty|chafa|sixel' home/.local/bin/sakura-fetch && grep -q 'logo-type file-raw' home/.local/bin/sakura-fetch && python3 -c 'import json,sys; d=json.load(open(\"config/fastfetch/avatar-art.json\")); c,r=d[\"chars\"],d[\"roles\"]; sys.exit(not (len(c)==len(r) and all(len(x)==len(y)<=40 for x,y in zip(c,r)) and all(ord(ch)<128 for x in c for ch in x) and any(\"TBOPOlllOK\" in x for x in c)))'"
 check "msi-fan.sh status hides the module when msi-ec is missing" \
   "[[ -d /sys/devices/platform/msi-ec || \"\$(bash config/hypr/scripts/msi-fan.sh status)\" == '{\"text\": \"\"}' ]]"
 check "udev rule: wheel may switch fan modes without a password" "grep -q 'chgrp wheel' system/etc/udev/rules.d/90-sakura-msi-ec.rules"

@@ -1,119 +1,78 @@
 #!/usr/bin/env python3
-"""sakura-avatar - prepare the GitHub avatar for the fastfetch greeting.
+"""sakura-avatar - colour the ASCII avatar for the fastfetch greeting.
 
-Source: ~/.config/fastfetch/avatar.png (github.com/NamePantrer.png, shipped in
-the repo). Two outputs in ~/.cache/sakura/:
-
-  avatar.png  the real avatar, softly smoothed, tinted ~30% toward the wallpaper
-              palette, rounded corners (18% radius) with a feathered edge.
-              Shown by kitty through the kitty graphics protocol (kitty-direct).
-  avatar.txt  text fallback for terminals without image support: chafa
-              half-block / quadrant art of avatar.png (truecolor), or a
-              half-block render with rounded corners when chafa is missing.
+Source: ~/.config/fastfetch/avatar-art.json, character art of the GitHub
+avatar (github.com/NamePantrer.png): plain ASCII characters plus a role per
+cell (outline, cream, strawberry, label, ...). Each role gets a colour from the
+current wallpaper palette (~/.config/sakura/palette.json), written as truecolor
+ANSI to ~/.cache/sakura/avatar.txt for `fastfetch --logo-type file-raw`.
+The block's corners are trimmed on a rounded rectangle (18% radius).
 
 Usage: sakura-avatar [--print]
 Runs automatically from sakura-theme after each palette change.
 """
 import json
 import os
-import shutil
-import subprocess
 import sys
 
 HOME = os.path.expanduser("~")
-SRC = os.path.join(HOME, ".config/fastfetch/avatar.png")
+ART = os.path.join(HOME, ".config/fastfetch/avatar-art.json")
 PAL = os.path.join(HOME, ".config/sakura/palette.json")
-CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "sakura")
-OUT_PNG = os.path.join(CACHE, "avatar.png")
-OUT_TXT = os.path.join(CACHE, "avatar.txt")
-SIZE = 256          # output image size (px)
-RADIUS = 0.18       # corner radius as a fraction of the size
-TINT = 0.30         # how far colours move toward the palette ramp
-TXT_W, TXT_H = 32, 16   # text fallback size in cells (matches sakura-fetch)
+OUT = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "sakura", "avatar.txt")
+FALLBACK = {"primary": "#f7b1de", "primary_fixed_dim": "#f7b1de", "secondary": "#d9bfcc",
+            "tertiary": "#f5b8a0", "error": "#ffb4ab", "on_surface": "#eddfe4",
+            "on_surface_variant": "#d4c2ca", "outline": "#9d8d94"}
+RADIUS = 0.18
 
 
-def hex2rgb(h):
-    h = h.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+def ansi(hexstr, bold=False):
+    h = hexstr.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return "\033[%s38;2;%d;%d;%dm" % ("1;" if bold else "", r, g, b)
 
 
-def soft_avatar(Image, ImageDraw, ImageFilter, ImageOps, pal):
-    im = Image.open(SRC).convert("RGB").resize((SIZE, SIZE), Image.Resampling.LANCZOS)
-    im = im.filter(ImageFilter.GaussianBlur(0.7))                 # take the hard pixel edges off
-    # tint: map luminance onto surface -> primary -> light ramp, blend with the original
-    ramp = [hex2rgb(pal[k]) for k in ("surface", "primary_container", "primary", "on_primary_container")]
-    lut = []
-    for c in range(3):
-        for v in range(256):
-            t = v / 255 * (len(ramp) - 1)
-            i = min(int(t), len(ramp) - 2)
-            lut.append(int(ramp[i][c] + (ramp[i + 1][c] - ramp[i][c]) * (t - i)))
-    duo = ImageOps.grayscale(im).convert("RGB").point(lut)
-    im = Image.blend(im, duo, TINT)
-    # rounded-corner mask, drawn 4x larger for anti-aliasing, then feathered
-    big = SIZE * 4
-    mask = Image.new("L", (big, big), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((6, 6, big - 7, big - 7), radius=int(big * RADIUS), fill=255)
-    mask = mask.resize((SIZE, SIZE), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(1.6))
-    im.putalpha(mask)
-    return im
-
-
-def halfblock(im, Image):
-    """Fallback without chafa: half-block cells; transparent corners keep the terminal background."""
-    sm = im.resize((TXT_W, TXT_H * 2), Image.Resampling.LANCZOS)
-    px = sm.load()
-    lines = []
-    for y in range(0, TXT_H * 2, 2):
-        row = []
-        for x in range(TXT_W):
-            (r1, g1, b1, a1), (r2, g2, b2, a2) = px[x, y], px[x, y + 1]
-            if a1 < 96 and a2 < 96:
-                row.append("\033[0m ")
-            elif a2 < 96:
-                row.append("\033[0m\033[38;2;%d;%d;%dm▀" % (r1, g1, b1))
-            elif a1 < 96:
-                row.append("\033[0m\033[38;2;%d;%d;%dm▄" % (r2, g2, b2))
-            else:
-                row.append("\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm▀" % (r1, g1, b1, r2, g2, b2))
-        lines.append("".join(row) + "\033[0m")
-    return "\n".join(lines) + "\n"
+def in_rounded_block(r, q, rows, cols):
+    """True when cell (r, q) lies inside the rounded rectangle of the block (cells are ~1:2)."""
+    rx = RADIUS * cols
+    ry = rx / 2
+    cx = min(max(q + 0.5, rx), cols - rx)
+    cy = min(max(r + 0.5, ry), rows - ry)
+    return ((q + 0.5 - cx) / rx) ** 2 + ((r + 0.5 - cy) / ry) ** 2 <= 1.0
 
 
 def main():
     try:
-        from PIL import Image, ImageDraw, ImageFilter, ImageOps
-    except ImportError:
+        with open(ART) as f:
+            art = json.load(f)
+    except (OSError, ValueError):
         return 1
-    if not os.path.exists(SRC):
-        return 1
-    pal = {"surface": "#181215", "primary_container": "#69345a", "primary": "#f7b1de",
-           "on_primary_container": "#ffd8ee"}
+    pal = dict(FALLBACK)
     try:
         with open(PAL) as f:
             pal.update(json.load(f))
     except (OSError, ValueError):
         pass
-    os.makedirs(CACHE, exist_ok=True)
-    im = soft_avatar(Image, ImageDraw, ImageFilter, ImageOps, pal)
-    im.save(OUT_PNG + ".tmp.png")
-    os.replace(OUT_PNG + ".tmp.png", OUT_PNG)
-
-    text = ""
-    if shutil.which("chafa"):
-        try:
-            text = subprocess.run(
-                ["chafa", "--format", "symbols", "--symbols", "block+border+quad-wide",
-                 "--colors", "full", "--color-space", "din99d", "--dither", "none",
-                 "--work", "9", "--polite", "on", "--animate", "off",
-                 "--size", f"{TXT_W}x{TXT_H}", "--stretch", OUT_PNG],
-                capture_output=True, text=True, timeout=20, check=True).stdout
-        except (OSError, subprocess.SubprocessError):
-            text = ""
-    if not text.strip():
-        text = halfblock(im, Image)
-    with open(OUT_TXT, "w") as f:
+    chars, roles, keys = art["chars"], art["roles"], art["roles_to_palette"]
+    rows, cols = len(chars), max(len(c) for c in chars)
+    lines = []
+    for r, (line, role) in enumerate(zip(chars, roles)):
+        out, cur = [], None
+        for q, ch in enumerate(line.ljust(cols)):
+            k = role[q] if q < len(role) else "."
+            if ch == " " or k == "." or not in_rounded_block(r, q, rows, cols):
+                out.append(" ")
+                continue
+            esc = ansi(pal.get(keys.get(k, "primary"), FALLBACK["primary"]), k in art.get("bold", ""))
+            if esc != cur:
+                out.append("\033[0m" + esc)
+                cur = esc
+            out.append(ch)
+        lines.append("".join(out).rstrip() + "\033[0m")
+    text = "\n".join(lines) + "\n"
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT + ".tmp", "w") as f:
         f.write(text)
+    os.replace(OUT + ".tmp", OUT)
     if "--print" in sys.argv:
         sys.stdout.write(text)
     return 0

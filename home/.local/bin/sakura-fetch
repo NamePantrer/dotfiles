@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
 # sakura-fetch - greeting for interactive kitty shells (called from ~/.zshrc).
-# fastfetch with the GitHub avatar (rounded, softly smoothed, palette-tinted):
-#   kitty (local)      -> the real image through the kitty graphics protocol
-#   other terminals    -> chafa / half-block text art of the same image
-#   narrow / no Pillow -> text only
+# fastfetch with the GitHub avatar as ASCII art (text characters only, no images),
+# coloured per character from the wallpaper palette; text only in narrow windows.
 set -uo pipefail
 command -v fastfetch >/dev/null || exit 0
-cache="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura"
-art="${cache}/avatar.txt"
-img="${cache}/avatar.png"
+art="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura/avatar.txt"
 pal="${HOME}/.config/sakura/palette.json"
-[[ -s "${art}" && -s "${img}" ]] || sakura-avatar >/dev/null 2>&1 || true
+[[ -s "${art}" ]] || sakura-avatar >/dev/null 2>&1 || true
 
 ansi() {   # "#rrggbb" -> "38;2;r;g;b"
   local h="${1#\#}"
@@ -31,18 +27,10 @@ if command -v jq >/dev/null && [[ -r "${pal}" ]]; then
 fi
 args=(--color-keys "${key}" --color-title "${title}" --color-output "${out}")
 cols="$(tput cols 2>/dev/null || echo 120)"
-# kitty-direct passes a file path, so it only works for a local kitty (not over ssh / tmux);
-# --pipe false: some fastfetch builds misdetect the kitty pty as a pipe and drop image logos
-kitty_gfx=0
-if [[ -t 1 && ( "${TERM:-}" == "xterm-kitty" || -n "${KITTY_WINDOW_ID:-}" ) && -z "${SSH_CONNECTION:-}" && -z "${TMUX:-}" ]]; then
-  kitty_gfx=1
-fi
-if (( cols < 84 )); then   # narrow window: text only, no wrapped art
-  fastfetch "${args[@]}" --logo-type none
-elif (( kitty_gfx )) && [[ -s "${img}" ]]; then
-  fastfetch "${args[@]}" --pipe false --logo-type kitty-direct --logo "${img}" --logo-width 24 --logo-height 11 --logo-padding-top 1
-elif [[ -s "${art}" ]]; then
-  fastfetch "${args[@]}" --logo-type file-raw --logo "${art}" --logo-width 32 --logo-height 16 --logo-padding-top 1
+# --pipe false keeps colours: some fastfetch builds misdetect the kitty pty as a pipe
+[[ -t 1 ]] && args+=(--pipe false)
+if [[ -s "${art}" ]] && (( cols >= 90 )); then   # narrow window: text only, no wrapped art
+  fastfetch "${args[@]}" --logo-type file-raw --logo "${art}" --logo-width 38 --logo-height 21 --logo-padding-top 0
 else
   fastfetch "${args[@]}" --logo-type none
 fi
