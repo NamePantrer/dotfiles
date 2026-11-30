@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
 # sakura-fetch - greeting for interactive kitty shells (called from ~/.zshrc).
-# fastfetch with the GitHub avatar as ASCII art (text characters only, no images),
-# coloured per character with the wallpaper palette (kitty ANSI slots filled by
-# matugen); text only in narrow windows.
+# fastfetch with a 64x64 pixel-art version of the GitHub avatar in six matugen
+# palette colours (sakura-avatar rebuilds it on every wallpaper change):
+#   kitty (local)   -> kitty graphics protocol, nearest-neighbour integer upscale,
+#                      padded to whole cells so kitty shows it 1:1 (sharp pixels)
+#   other terminals -> exact half-block rendering of the same grid
+#   narrow window   -> text only
 set -uo pipefail
 command -v fastfetch >/dev/null || exit 0
-art="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura/avatar.txt"
-src="${HOME}/.config/fastfetch/avatar-art.json"
-# (re)build the coloured art when it is missing or the art file changed
-if [[ ! -s "${art}" || "${src}" -nt "${art}" ]]; then sakura-avatar >/dev/null 2>&1 || true; fi
+cache="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura"
+pal="${HOME}/.config/sakura/palette.json"
+# rebuild when missing or older than the palette (sakura-theme normally does this)
+if [[ ! -s "${cache}/avatar-64.png" || "${pal}" -nt "${cache}/avatar-64.png" ]]; then
+  sakura-avatar >/dev/null 2>&1 || true
+fi
 
-# Colours are kitty's ANSI slots, which matugen fills from the wallpaper palette
+# Text colours are kitty's ANSI slots, which matugen fills from the wallpaper palette
 # (config/matugen/templates/kitty.conf): 34 primary, 33 secondary, 32 tertiary,
 # 35 primary_fixed_dim, 90 outline, 30 surface_container_high, 97 on_surface.
-# sakura-theme reloads kitty on every wallpaper change, so a greeting that is
-# already on screen recolours live together with the bar and the borders.
 if [[ "${1:-}" == "--swatches" ]]; then   # one row of palette swatches for fastfetch
   for c in 34 33 32 35 90 30; do printf '\e[%sm━━━\e[0m ' "${c}"; done
   exit 0
@@ -23,8 +26,14 @@ args=(--color-keys "1;34" --color-title "1;34" --color-output "97")
 cols="$(tput cols 2>/dev/null || echo 120)"
 # --pipe false keeps colours: some fastfetch builds misdetect the kitty pty as a pipe
 [[ -t 1 ]] && args+=(--pipe false)
-if [[ -s "${art}" ]] && (( cols >= 90 )); then   # narrow window: text only, no wrapped art
-  fastfetch "${args[@]}" --logo-type file-raw --logo "${art}" --logo-width 38 --logo-height 21 --logo-padding-top 0
-else
-  fastfetch "${args[@]}" --logo-type none
+kitty_gfx=0   # kitty-direct passes a file path: local kitty only (not over ssh / tmux)
+if [[ -t 1 && ( "${TERM:-}" == "xterm-kitty" || -n "${KITTY_WINDOW_ID:-}" ) && -z "${SSH_CONNECTION:-}" && -z "${TMUX:-}" ]]; then
+  kitty_gfx=1
 fi
+logo=(--logo-type none)
+if (( kitty_gfx && cols >= 80 )) && read -r lc lr png < <(sakura-avatar --fit 2>/dev/null) && [[ -s "${png}" ]]; then
+  logo=(--logo-type kitty-direct --logo "${png}" --logo-width "${lc}" --logo-height "${lr}")
+elif (( cols >= 116 )) && [[ -s "${cache}/avatar.txt" ]]; then
+  logo=(--logo-type file-raw --logo "${cache}/avatar.txt" --logo-width 64 --logo-height 32)
+fi
+fastfetch "${args[@]}" "${logo[@]}"

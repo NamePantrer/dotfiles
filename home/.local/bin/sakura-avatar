@@ -1,72 +1,293 @@
 #!/usr/bin/env python3
-"""sakura-avatar - colour the ASCII avatar for the fastfetch greeting.
+"""sakura-avatar - pixel art of the GitHub avatar for the fastfetch greeting.
 
-Source: ~/.config/fastfetch/avatar-art.json, character art of the GitHub
-avatar (github.com/NamePantrer.png): plain ASCII characters plus a role per
-cell (outline, cream, strawberry, label, ...). Each role gets a colour from the
-wallpaper palette: the same matugen tokens the bar, borders and kitty use
-(primary, secondary, tertiary, on_surface, outline). They are written as
-kitty's ANSI colour slots, which matugen fills from palette.json
-(config/matugen/templates/kitty.conf), so the art recolours live in every
-open kitty window when sakura-theme switches the wallpaper and reloads kitty.
-Output: ~/.cache/sakura/avatar.txt for `fastfetch --logo-type file-raw`.
-The block's corners are trimmed on a rounded rectangle (18% radius).
+Source: ~/.config/fastfetch/avatar.png (github.com/NamePantrer.png). The cup is
+cut out of the dark background (the falling-code streaks and floating blobs are
+dropped), reduced to a 64x64 grid and every pixel is snapped to one of six
+tokens of the current matugen palette (~/.config/sakura/palette.json), the same
+colours the bar, borders and kitty use:
 
-Usage: sakura-avatar [--print]
-Runs automatically from sakura-theme after each palette change.
+  primary                    1-px outline, neon rim, blue band
+  secondary                  green band, label, leaves
+  tertiary                   strawberry, purple band
+  on_surface                 cottage cheese, highlights
+  outline                    foil lid, spoon
+  surface_container_highest  dark cup body
+  (transparent background)
+
+Cleanup: 3x3 majority filter, isolated pixels merged into their neighbours,
+no dithering. Outputs in ~/.cache/sakura/:
+
+  avatar-64.png   the 64x64 grid (RGBA, exact palette colours)
+  avatar.txt      half-block rendering of the same grid (truecolor), for
+                  terminals without the kitty graphics protocol
+  avatar-kitty.png  (with --fit) the grid upscaled by an integer factor with
+                  nearest neighbour and padded to whole terminal cells, so kitty
+                  shows it 1:1 with sharp pixels; prints "COLS ROWS PATH"
+
+Usage: sakura-avatar            regenerate (sakura-theme runs this on every wallpaper change)
+       sakura-avatar --fit      size the kitty image for the current terminal
+       sakura-avatar --print    also print the half-block version
 """
+import fcntl
 import json
 import os
+import struct
 import sys
+import termios
 
 HOME = os.path.expanduser("~")
-ART = os.path.join(HOME, ".config/fastfetch/avatar-art.json")
-OUT = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "sakura", "avatar.txt")
-# palette token -> SGR code of the kitty slot matugen fills with that token
-TOKEN_SGR = {"primary": "34", "secondary": "33", "tertiary": "32", "outline": "90", "on_surface": "97"}
-RADIUS = 0.18
+SRC = os.path.join(HOME, ".config/fastfetch/avatar.png")
+PAL = os.path.join(HOME, ".config/sakura/palette.json")
+FALLBACK_PAL = os.path.join(HOME, ".config/sakura/fallback/sakura__palette.json")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "sakura")
+GRID_PNG = os.path.join(CACHE, "avatar-64.png")
+TXT = os.path.join(CACHE, "avatar.txt")
+KITTY_PNG = os.path.join(CACHE, "avatar-kitty.png")
+N = 64
+CROP = (0.12, 0.08, 0.92, 0.88)        # square box around the cup (fractions of the avatar)
+TOKENS = ["primary", "secondary", "tertiary", "on_surface", "outline", "surface_container_highest"]
+P, S, T, ON, OUT, BODY = range(6)
+EMPTY = 255
 
 
-def sgr(token, bold=False):
-    return "\033[%s%sm" % ("1;" if bold else "", TOKEN_SGR.get(token, TOKEN_SGR["primary"]))
+def hex2rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def in_rounded_block(r, q, rows, cols):
-    """True when cell (r, q) lies inside the rounded rectangle of the block (cells are ~1:2)."""
-    rx = RADIUS * cols
-    ry = rx / 2
-    cx = min(max(q + 0.5, rx), cols - rx)
-    cy = min(max(r + 0.5, ry), rows - ry)
-    return ((q + 0.5 - cx) / rx) ** 2 + ((r + 0.5 - cy) / ry) ** 2 <= 1.0
+def load_palette():
+    pal = {}
+    for path in (FALLBACK_PAL, PAL):
+        try:
+            with open(path) as f:
+                pal.update(json.load(f))
+        except (OSError, ValueError):
+            pass
+    return [hex2rgb(pal[k]) for k in TOKENS] if all(k in pal for k in TOKENS) else None
+
+
+def cup_mask(Image, ImageDraw, ImageFilter, im):
+    """Silhouette of the cup: inside of the neon outline, connected to the centre."""
+    w, h = im.size
+    v = im.convert("HSV").split()[2]
+    bright = v.point(lambda x: 255 if x > 115 else 0).filter(ImageFilter.MaxFilter(5))
+    for x in range(0, w, 3):
+        for y in (0, h - 1):
+            if bright.getpixel((x, y)) == 0:
+                ImageDraw.floodfill(bright, (x, y), 100)
+    for y in range(0, h, 3):
+        for x in (0, w - 1):
+            if bright.getpixel((x, y)) == 0:
+                ImageDraw.floodfill(bright, (x, y), 100)
+    inside = bright.point(lambda x: 0 if x == 100 else 255)
+    ImageDraw.floodfill(inside, (w // 2, int(h * 0.62)), 128)
+    cup = inside.point(lambda x: 255 if x == 128 else 0)
+    return cup.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
+
+
+def classify(hsv):
+    h, s, v = (c / 255 for c in hsv)
+    if v < 0.30:
+        return BODY
+    if s < 0.30:
+        return ON if v > 0.66 else OUT
+    if h < 0.05 or h > 0.93:
+        return T                       # strawberry red
+    if 0.17 < h < 0.47:
+        return S                       # green band / label / leaves
+    if 0.47 <= h < 0.70:
+        return P                       # blue band, neon rim
+    return T                           # purple band
+
+
+# 3x5 pixel font for the cup label (the 6-px lettering of the avatar does not survive 64x64)
+FONT = {
+    "T": ["###", ".#.", ".#.", ".#.", ".#."],
+    "B": ["##.", "#.#", "##.", "#.#", "##."],
+    "O": ["###", "#.#", "#.#", "#.#", "###"],
+    "P": ["##.", "#.#", "##.", "#..", "#.."],
+    "K": ["#.#", "#.#", "##.", "#.#", "#.#"],
+    "l": ["#", "#", "#", "#", "#"],
+    ">": ["#..", ".#.", "..#", ".#.", "#.."],
+    "_": ["...", "...", "...", "...", "###"],
+}
+LABEL, LABEL_ROW = "TBOPOlllOK", 0.645      # label row as a fraction of the grid (dark band)
+
+
+def draw_text(g, text, x0, y0, colour):
+    x = x0
+    for ch in text:
+        glyph = FONT[ch]
+        for dy, line in enumerate(glyph):
+            for dx, bit in enumerate(line):
+                if bit == "#" and 0 <= x + dx < N and 0 <= y0 + dy < N:
+                    g[y0 + dy][x + dx] = colour
+        x += len(glyph[0]) + 1
+
+
+def text_width(text):
+    return sum(len(FONT[c][0]) + 1 for c in text) - 1
+
+
+def neighbours(g, x, y, diag=True):
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) + (((1, 1), (1, -1), (-1, 1), (-1, -1)) if diag else ()):
+        if 0 <= x + dx < N and 0 <= y + dy < N:
+            yield g[y + dy][x + dx]
+        else:
+            yield EMPTY
+
+
+def build_grid():
+    from PIL import Image, ImageDraw, ImageFilter
+    im = Image.open(SRC).convert("RGB")
+    w, h = im.size
+    im = im.crop(tuple(int(f * s) for f, s in zip(CROP, (w, h, w, h)))).resize((256, 256), Image.Resampling.LANCZOS)
+    mask = cup_mask(Image, ImageDraw, ImageFilter, im).resize((N, N), Image.Resampling.BOX)
+    small = im.resize((N, N), Image.Resampling.BOX).convert("HSV")
+    g = [[classify(small.getpixel((x, y))) if mask.getpixel((x, y)) >= 128 else EMPTY for x in range(N)] for y in range(N)]
+    # 3x3 majority filter inside the silhouette (flat areas, no speckle)
+    for _ in range(1):
+        out = [row[:] for row in g]
+        for y in range(N):
+            for x in range(N):
+                if g[y][x] == EMPTY:
+                    continue
+                votes = {}
+                for c in list(neighbours(g, x, y)) + [g[y][x]] * 2:
+                    if c != EMPTY:
+                        votes[c] = votes.get(c, 0) + 1
+                out[y][x] = max(votes, key=votes.get)
+        g = out
+    # isolated pixels (no 4-neighbour of the same colour) join their most common neighbour
+    for y in range(N):
+        for x in range(N):
+            c = g[y][x]
+            if c == EMPTY:
+                continue
+            four = list(neighbours(g, x, y, diag=False))
+            if c not in four:
+                cand = [n for n in four if n != EMPTY]
+                if cand:
+                    g[y][x] = max(set(cand), key=cand.count)
+    # keep only the cup (largest 4-connected area): drops streaks and stray blobs
+    seen, best = set(), []
+    for y in range(N):
+        for x in range(N):
+            if g[y][x] == EMPTY or (x, y) in seen:
+                continue
+            comp, stack = [], [(x, y)]
+            seen.add((x, y))
+            while stack:
+                cx, cy = stack.pop()
+                comp.append((cx, cy))
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = cx + dx, cy + dy
+                    if 0 <= nx < N and 0 <= ny < N and g[ny][nx] != EMPTY and (nx, ny) not in seen:
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            if len(comp) > len(best):
+                best = comp
+    keep = set(best)
+    g = [[g[y][x] if (x, y) in keep else EMPTY for x in range(N)] for y in range(N)]
+    # label on the dark band, centred between the cup walls, on a clean body-coloured plate
+    y0 = int(LABEL_ROW * N)
+    row = [x for x in range(N) if g[y0][x] != EMPTY]
+    if row:
+        cx = (row[0] + row[-1]) // 2
+        lw = text_width(LABEL)
+        x0 = cx - lw // 2
+        for y in range(y0 - 6, y0 + 6):
+            for x in range(x0 - 2, x0 + lw + 2):
+                if 0 <= x < N and 0 <= y < N and g[y][x] != EMPTY:
+                    g[y][x] = BODY
+        draw_text(g, ">_", x0, y0 - 6, ON)
+        draw_text(g, LABEL, x0, y0, S)
+    # 1-px outline: the silhouette edge in primary
+    edge = [[False] * N for _ in range(N)]
+    for y in range(N):
+        for x in range(N):
+            if g[y][x] != EMPTY and EMPTY in neighbours(g, x, y, diag=False):
+                edge[y][x] = True
+    for y in range(N):
+        for x in range(N):
+            if edge[y][x]:
+                g[y][x] = P
+    return g
+
+
+def write_png(Image, g, colours):
+    img = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    px = img.load()
+    for y in range(N):
+        for x in range(N):
+            if g[y][x] != EMPTY:
+                px[x, y] = colours[g[y][x]] + (255,)
+    tmp = GRID_PNG + ".tmp.png"
+    img.save(tmp)
+    os.replace(tmp, GRID_PNG)
+    return img
+
+
+def halfblock(g, colours):
+    """Exact half-block rendering: one cell = two vertical grid pixels."""
+    lines = []
+    for y in range(0, N, 2):
+        row = []
+        for x in range(N):
+            top, bot = g[y][x], g[y + 1][x]
+            if top == EMPTY and bot == EMPTY:
+                row.append("\033[0m ")
+            elif bot == EMPTY:
+                row.append("\033[0m\033[38;2;%d;%d;%dm▀" % colours[top])
+            elif top == EMPTY:
+                row.append("\033[0m\033[38;2;%d;%d;%dm▄" % colours[bot])
+            else:
+                row.append("\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm▀" % (colours[top] + colours[bot]))
+        lines.append("".join(row) + "\033[0m")
+    return "\n".join(lines) + "\n"
+
+
+def fit():
+    """Upscale the grid by an integer factor (nearest) and pad it to whole cells."""
+    from PIL import Image
+    try:
+        with open("/dev/tty") as tty:
+            rows, cols, xpx, ypx = struct.unpack("HHHH", fcntl.ioctl(tty, termios.TIOCGWINSZ, b"\0" * 8))
+    except OSError:
+        return 1
+    if not (rows and cols and xpx and ypx):
+        return 1
+    cw, ch = xpx / cols, ypx / rows
+    scale = max(2, int(13 * ch // N))            # about 13 text rows tall
+    img = Image.open(GRID_PNG).convert("RGBA")
+    big = img.resize((N * scale, N * scale), Image.Resampling.NEAREST)
+    c, r = -(-big.width // int(cw)), -(-big.height // int(ch))
+    canvas = Image.new("RGBA", (int(c * cw), int(r * ch)), (0, 0, 0, 0))
+    canvas.paste(big, (0, (canvas.height - big.height) // 2))
+    canvas.save(KITTY_PNG + ".tmp.png")
+    os.replace(KITTY_PNG + ".tmp.png", KITTY_PNG)
+    print(c, r, KITTY_PNG)
+    return 0
 
 
 def main():
     try:
-        with open(ART) as f:
-            art = json.load(f)
-    except (OSError, ValueError):
+        from PIL import Image
+    except ImportError:
         return 1
-    chars, roles, keys = art["chars"], art["roles"], art["roles_to_palette"]
-    rows, cols = len(chars), max(len(c) for c in chars)
-    lines = []
-    for r, (line, role) in enumerate(zip(chars, roles)):
-        out, cur = [], None
-        for q, ch in enumerate(line.ljust(cols)):
-            k = role[q] if q < len(role) else "."
-            if ch == " " or k == "." or not in_rounded_block(r, q, rows, cols):
-                out.append(" ")
-                continue
-            esc = sgr(keys.get(k, "primary"), k in art.get("bold", ""))
-            if esc != cur:
-                out.append("\033[0m" + esc)
-                cur = esc
-            out.append(ch)
-        lines.append("".join(out).rstrip() + "\033[0m")
-    text = "\n".join(lines) + "\n"
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT + ".tmp", "w") as f:
+    if "--fit" in sys.argv:
+        return fit()
+    colours = load_palette()
+    if colours is None or not os.path.exists(SRC):
+        return 1
+    os.makedirs(CACHE, exist_ok=True)
+    g = build_grid()
+    write_png(Image, g, colours)
+    text = halfblock(g, colours)
+    with open(TXT + ".tmp", "w") as f:
         f.write(text)
-    os.replace(OUT + ".tmp", OUT)
+    os.replace(TXT + ".tmp", TXT)
     if "--print" in sys.argv:
         sys.stdout.write(text)
     return 0

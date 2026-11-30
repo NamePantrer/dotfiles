@@ -23,7 +23,7 @@ manual checks listed below. Result: **all PASS**.
 | Wallpapers 01-06: 1920x1080, 4x4 pixel grid, 48 colours, clock zones below the bar | PASS |
 | Login: greetd runs ReGreet in cage, quiet kernel args + printk 3, greetd output to the journal | PASS |
 | Desktop clock on the bottom layer, click-through, autostarted; no idle drift timer, moves only on a wallpaper change | PASS |
-| Fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session; ASCII-only art, matugen tokens via kitty ANSI slots (recolours live) | PASS |
+| Fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session; pixel avatar built in a scratch HOME: 64x64, 6 colours all from the matugen palette, transparent background, nearest-neighbour upscale for kitty, 32-row half-block fallback | PASS |
 | udev rule: `wheel` may switch msi-ec fan modes without a password | PASS |
 | Sakura Monitor tabs Resources / GPUs / Hardware match between session and script; window rule exists | PASS |
 | No Cyrillic in any text file | PASS |

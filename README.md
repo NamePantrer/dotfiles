@@ -59,7 +59,7 @@ and logs everything to `~/dotfiles-install.log`.
 9. **yay**, **AUR** (`otf-departure-mono-nerd`, cursors, `msi-ec-dkms-git` + `mcontrolcenter-bin` on MSI), **BlackArch** (repo only, pinned SHA1).
 10. **Groups & services** - NetworkManager, bluetooth, power-profiles-daemon, docker, nvidia-powerd, greetd, ...
 11. **Dotfiles** - symlinks into `~/.config` and `~/.local/bin`, zsh as login shell.
-12. **Wallpaper palette** - `sakura-theme init`: first matugen run, avatar art for the fetch greeting, 30-minute wallpaper rotation timer.
+12. **Wallpaper palette** - `sakura-theme init`: first matugen run, pixel-art avatar for the fetch greeting, 30-minute wallpaper rotation timer.
 
 ## What's inside
 
@@ -73,7 +73,7 @@ and logs everything to `~/dotfiles-install.log`.
 | OSD | swayosd | volume / brightness / caps lock pill |
 | Launcher / menus | rofi 2 (Wayland) | apps, wallpaper grid, power menu, Wi-Fi, clipboard, keybind cheat sheet |
 | Desktop clock | `sakura-clock` (GTK3 layer-shell) | DepartureMono pixel clock on the wallpaper layer (below windows, click-through); stays in one safe zone and slides to a new one only when the wallpaper changes |
-| Terminal | kitty + fastfetch | greeting with the GitHub avatar as ASCII art (`config/fastfetch/avatar-art.json`), coloured per character with the same matugen tokens as the bar and borders through kitty's ANSI slots, so it recolours live on a wallpaper change (interactive shells only) |
+| Terminal | kitty + fastfetch | greeting with a 64x64 pixel-art version of the GitHub avatar in six colours of the current matugen palette (rebuilt on every wallpaper change), shown sharp through the kitty graphics protocol; half-block fallback elsewhere (interactive shells only) |
 | Lock / idle | hyprlock, hypridle | same "pixel shrine" design as the login screen |
 | Login | greetd + ReGreet (cage) | wallpaper + palette of the last desktop session |
 | Monitor | kitty session `sakura-monitor` | tabs **Resources** (btop), **GPUs** (load graphs), **Hardware** (`sakura-sysinfo` cards) |

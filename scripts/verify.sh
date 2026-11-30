@@ -32,7 +32,7 @@ if command -v zsh >/dev/null 2>&1; then
 fi
 
 section "Python tools: py_compile + executable"
-for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar scripts/trace-avatar.py; do
+for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar; do
   if python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "${f}" && [[ -x "${f}" ]]; then pass "python ${f}"; else fail "python ${f}"; fi
 done
 
@@ -115,7 +115,7 @@ def strip_jsonc(text):
     return "".join(out)
 
 bad = 0
-for f in ["config/waybar/config.jsonc", "config/fastfetch/config.jsonc", "config/fastfetch/avatar-art.json", "keybinds.json",
+for f in ["config/waybar/config.jsonc", "config/fastfetch/config.jsonc", "keybinds.json",
           "config/swaync/config.template.json", "config/hypr/wallpapers/zones.json"]:
     try: json.loads(strip_jsonc(open(f).read())); print(f"  PASS  JSON {f}")
     except Exception as e: print(f"  FAIL  JSON {f}: {e}"); bad = 1
@@ -245,9 +245,30 @@ check "sakura-clock: no idle drift timer, moves only on a wallpaper change" \
 check "sakura-clock autostarts" "grep -q sakura-clock config/hypr/scripts/autostart.sh"
 check "fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session" \
   "[[ -s config/fastfetch/avatar.png ]] && grep -q sakura-fetch home/.zshrc && grep -q 'SAKURA_NO_FETCH=1 btop' config/kitty/monitor.session"
-check "fetch avatar: ASCII art only, coloured with the matugen tokens via kitty ANSI slots (recolours live)" \
-  "! grep -qE 'kitty-direct|logo-type kitty|chafa|sixel' home/.local/bin/sakura-fetch && grep -q 'logo-type file-raw' home/.local/bin/sakura-fetch && python3 -c 'import json,sys; d=json.load(open(\"config/fastfetch/avatar-art.json\")); c,r=d[\"chars\"],d[\"roles\"]; sys.exit(not (len(c)==len(r) and all(len(x)==len(y)<=40 for x,y in zip(c,r)) and all(ord(ch)<128 for x in c for ch in x) and any(\"TBOPOlllOK\" in x for x in c) and set(d[\"roles_to_palette\"].values()) <= {\"primary\",\"secondary\",\"tertiary\",\"on_surface\",\"outline\"}))' && ! grep -q '38;2' home/.local/bin/sakura-avatar home/.local/bin/sakura-fetch"
-check "kitty ANSI slots used by the fetch art carry the matching matugen tokens (4 primary, 3 secondary, 2 tertiary, 8 outline, 15 on_surface)" \
+check "fetch avatar: pixel art via kitty graphics (nearest-neighbour) with a half-block fallback, rebuilt by sakura-theme" \
+  "grep -q 'logo-type kitty-direct' home/.local/bin/sakura-fetch && grep -q 'avatar.txt' home/.local/bin/sakura-fetch && grep -q 'Resampling.NEAREST' home/.local/bin/sakura-avatar && ! grep -qE 'LANCZOS|BICUBIC|BILINEAR' <(grep -n 'big = ' home/.local/bin/sakura-avatar) && grep -q 'sakura-avatar' home/.local/bin/sakura-theme && [[ ! -e config/fastfetch/avatar-art.json ]]"
+# build the pixel avatar in a scratch HOME with the shipped fallback palette and inspect it
+AVH="$(mktemp -d)"; mkdir -p "${AVH}/.config/fastfetch" "${AVH}/.config/sakura"
+cp config/fastfetch/avatar.png "${AVH}/.config/fastfetch/"; cp -r config/sakura/fallback "${AVH}/.config/sakura/"
+if HOME="${AVH}" XDG_CACHE_HOME="${AVH}/.cache" python3 home/.local/bin/sakura-avatar && AVH="${AVH}" python3 - <<'PY'
+import json, os, sys
+from PIL import Image
+h = os.environ["AVH"]
+pal = json.load(open(f"{h}/.config/sakura/fallback/sakura__palette.json"))
+allowed = {pal[k].lower() for k in ("primary", "secondary", "tertiary", "on_surface", "outline", "surface_container_highest")}
+im = Image.open(f"{h}/.cache/sakura/avatar-64.png").convert("RGBA")
+px = [im.getpixel((x, y)) for y in range(im.height) for x in range(im.width)]
+used = {"#%02x%02x%02x" % p[:3] for p in px if p[3] == 255}
+partial = [p for p in px if 0 < p[3] < 255]
+lines = open(f"{h}/.cache/sakura/avatar.txt").read().splitlines()
+ok = im.size == (64, 64) and 4 <= len(used) <= 6 and used <= allowed and not partial and im.getpixel((0, 0))[3] == 0 and len(lines) == 32
+print(f"    64x64={im.size == (64, 64)} colours={len(used)} all-from-palette={used <= allowed} hard-alpha={not partial} half-block-rows={len(lines)}")
+sys.exit(0 if ok else 1)
+PY
+then pass "pixel avatar: 64x64 grid, 4-6 colours all from the matugen palette, transparent background, 32 half-block rows"
+else fail "pixel avatar: 64x64 grid, 4-6 colours all from the matugen palette, transparent background, 32 half-block rows"; fi
+rm -rf "${AVH}"
+check "kitty ANSI slots used by the fetch text carry the matching matugen tokens (4 primary, 3 secondary, 2 tertiary, 8 outline, 15 on_surface)" \
   "t=config/matugen/templates/kitty.conf; grep -qE '^color4 +\\{\\{colors\\.primary\\.' \$t && grep -qE '^color3 +\\{\\{colors\\.secondary\\.' \$t && grep -qE '^color2 +\\{\\{colors\\.tertiary\\.' \$t && grep -qE '^color8 +\\{\\{colors\\.outline\\.' \$t && grep -qE '^color15 +\\{\\{colors\\.on_surface\\.' \$t"
 check "msi-fan.sh status hides the module when msi-ec is missing" \
   "[[ -d /sys/devices/platform/msi-ec || \"\$(bash config/hypr/scripts/msi-fan.sh status)\" == '{\"text\": \"\"}' ]]"
