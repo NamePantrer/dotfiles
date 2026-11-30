@@ -1,0 +1,31 @@
+# 桜 Sakura - satty screenshot editor (SUPER+ALT+Print)
+[general]
+early-exit = ["all"]
+copy-command = "wl-copy"
+output-filename = "~/Pictures/Screenshots/satty-%Y-%m-%d_%H-%M-%S.png"
+initial-tool = "arrow"
+corner-roundness = 12
+actions-on-enter = ["save-to-clipboard"]
+actions-on-escape = ["exit"]
+notification-thumbnail = "screenshot"
+floating-hack = true
+no-window-decoration = true
+
+[font]
+family = "Inter"
+style = "Regular"
+
+[style]
+color = 1
+round-caps = true
+corner-radius = 12
+
+[color-palette]
+palette = [
+    "#eb6f92ff",
+    "#f5c2d8ff",
+    "#f6c177ff",
+    "#9ccfd8ff",
+    "#c4a7e7ff",
+    "#e0def4ff",
+]

@@ -1,0 +1,109 @@
+SUPER + Return                 terminal
+SUPER + Space                  app launcher
+SUPER + E                      file manager
+SUPER + B                      browser
+SUPER + C                      color picker
+SUPER + V                      clipboard history
+SUPER + M                      system monitor (Resources/GPUs/Hardware)
+SUPER + F1                     keybind cheat sheet
+SUPER + N                      dismiss notification
+SUPER + SHIFT + N              restore notification
+SUPER + CTRL + N               dismiss all notifications
+SUPER + Q                      close window
+SUPER + SHIFT + Q              kill window process
+SUPER + F                      fullscreen
+SUPER + W                      toggle floating
+SUPER + P                      pin window
+SUPER + SHIFT + P              pseudotile
+SUPER + Left                   focus left
+SUPER + SHIFT + Left           move window left
+SUPER + CTRL + H               focus (vim) left
+SUPER + CTRL + SHIFT + H       move window (vim) left
+SUPER + ALT + Left             move into group left
+SUPER + Right                  focus right
+SUPER + SHIFT + Right          move window right
+SUPER + CTRL + L               focus (vim) right
+SUPER + CTRL + SHIFT + L       move window (vim) right
+SUPER + ALT + Right            move into group right
+SUPER + Up                     focus up
+SUPER + SHIFT + Up             move window up
+SUPER + CTRL + K               focus (vim) up
+SUPER + CTRL + SHIFT + K       move window (vim) up
+SUPER + ALT + Up               move into group up
+SUPER + Down                   focus down
+SUPER + SHIFT + Down           move window down
+SUPER + CTRL + J               focus (vim) down
+SUPER + CTRL + SHIFT + J       move window (vim) down
+SUPER + ALT + Down             move into group down
+SUPER + Tab                    next window
+SUPER + SHIFT + Tab            previous window
+SUPER + 1                      workspace 1
+SUPER + SHIFT + 1              move window to workspace 1
+SUPER + 2                      workspace 2
+SUPER + SHIFT + 2              move window to workspace 2
+SUPER + 3                      workspace 3
+SUPER + SHIFT + 3              move window to workspace 3
+SUPER + 4                      workspace 4
+SUPER + SHIFT + 4              move window to workspace 4
+SUPER + 5                      workspace 5
+SUPER + SHIFT + 5              move window to workspace 5
+SUPER + 6                      workspace 6
+SUPER + SHIFT + 6              move window to workspace 6
+SUPER + 7                      workspace 7
+SUPER + SHIFT + 7              move window to workspace 7
+SUPER + 8                      workspace 8
+SUPER + SHIFT + 8              move window to workspace 8
+SUPER + 9                      workspace 9
+SUPER + SHIFT + 9              move window to workspace 9
+SUPER + 0                      workspace 10
+SUPER + SHIFT + 0              move window to workspace 10
+SUPER + mouse_down             next workspace
+SUPER + mouse_up               previous workspace
+SUPER + CTRL + Right           next workspace
+SUPER + CTRL + Left            previous workspace
+SUPER + mouse:272              drag window
+SUPER + mouse:273              resize window
+SUPER + G                      toggle tab group
+SUPER + SHIFT + G              lock group
+SUPER + bracketleft            previous tab
+SUPER + bracketright           next tab
+SUPER + CTRL + G               move window out of group
+SUPER + S                      toggle scratchpad
+SUPER + SHIFT + S              send window to scratchpad
+SUPER + R                      resize mode
+Left                           [resize] resize
+H                              [resize] resize
+Right                          [resize] resize
+L                              [resize] resize
+Up                             [resize] resize
+K                              [resize] resize
+Down                           [resize] resize
+J                              [resize] resize
+Escape                         [resize] leave resize mode
+Return                         [resize] leave resize mode
+SUPER + L                      lock screen
+SUPER + Escape                 power menu
+SUPER + SHIFT + R              reload config
+Print                          screenshot: area
+SUPER + Print                  screenshot: current monitor
+SUPER + SHIFT + Print          screenshot: all monitors
+SUPER + ALT + Print            screenshot: area + satty editor
+SUPER + SHIFT + Space          switch US/RU layout
+XF86AudioRaiseVolume           volume up
+XF86AudioLowerVolume           volume down
+XF86AudioMute                  mute
+XF86AudioMicMute               mute microphone
+XF86MonBrightnessUp            brightness up
+XF86MonBrightnessDown          brightness down
+XF86AudioNext                  next track
+XF86AudioPrev                  previous track
+XF86AudioPlay                  play/pause
+XF86AudioPause                 play/pause
+
+Sakura Monitor window (kitty):
+CTRL + SHIFT + Left            previous_tab
+CTRL + SHIFT + Right           next_tab
+ALT + 1                        goto_tab 1 (Resources)
+ALT + 2                        goto_tab 2 (GPUs)
+ALT + 3                        goto_tab 3 (Hardware)
+ALT + SHIFT                    switch keyboard layout US/RU

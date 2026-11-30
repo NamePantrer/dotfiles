@@ -1,0 +1,14 @@
+show=drun
+width=520
+lines=9
+allow_images=true
+image_size=28
+insensitive=true
+hide_scroll=true
+no_actions=true
+prompt=Search
+term=kitty
+matching=fuzzy
+location=center
+gtk_dark=true
+key_expand=Tab

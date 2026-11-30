@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# sakura-sysinfo — hardware overview for the Sakura Monitor "Hardware" tab.
+# Reads only sysfs/procfs (plus lm_sensors and power-profiles-daemon), so it
+# never wakes the RTX 4060 from runtime D3.
+#
+#   sakura-sysinfo           print once
+#   sakura-sysinfo --watch   refresh every 2 s (q quits, r refreshes now)
+#   sakura-sysinfo --gpus    GPU status loop; press n to open nvtop (wakes the RTX)
+set -uo pipefail
+
+# ── Sakura palette (truecolor) ─────────────────────────────────────────────
+c() { printf '\033[38;2;%d;%d;%dm' "0x${1:0:2}" "0x${1:2:2}" "0x${1:4:2}"; }
+R=$'\033[0m'; B=$'\033[1m'
+SAKURA=$(c f5c2d8); LOVE=$(c eb6f92); ROSE=$(c ebbcba); GOLD=$(c f6c177)
+FOAM=$(c 9ccfd8); TEXT=$(c e0def4); MUTED=$(c 6e6a86); SUBTLE=$(c 908caa)
+
+rd() { local v; v="$(cat "$1" 2>/dev/null)" || return 1; printf '%s' "${v}"; }
+hdr() { printf '\n%s%s 桜 %s%s\n' "${B}" "${SAKURA}" "$1" "${R}"; }
+kv()  { printf '  %s%-18s%s %s%s%s\n' "${SUBTLE}" "$1" "${R}" "${TEXT}" "$2" "${R}"; }
+milli_c() { [[ -n "${1:-}" ]] && awk -v t="$1" 'BEGIN{printf "%.1f°C", t/1000}'; }
+
+hwmon_by_name() {   # first hwmon dir whose name matches $1
+  local h
+  for h in /sys/class/hwmon/hwmon*; do
+    [[ "$(rd "${h}/name")" == "$1" ]] && { printf '%s' "${h}"; return 0; }
+  done
+  return 1
+}
+
+find_gpu() {        # $1 = vendor id (0x1002 AMD, 0x10de NVIDIA) -> sysfs dir
+  local d cls
+  for d in /sys/bus/pci/devices/*; do
+    [[ "$(rd "${d}/vendor")" == "$1" ]] || continue
+    cls="$(rd "${d}/class")"
+    [[ "${cls}" == 0x0300* || "${cls}" == 0x0302* || "${cls}" == 0x0380* ]] && { printf '%s' "${d}"; return 0; }
+  done
+  return 1
+}
+
+section_host() {
+  hdr "System"
+  kv "Model" "$(rd /sys/class/dmi/id/sys_vendor) $(rd /sys/class/dmi/id/product_name)"
+  kv "Board / BIOS" "$(rd /sys/class/dmi/id/board_name) / $(rd /sys/class/dmi/id/bios_version) ($(rd /sys/class/dmi/id/bios_date))"
+  kv "Kernel" "$(uname -r)"
+  kv "Uptime" "$(uptime -p 2>/dev/null | sed 's/^up //')"
+  if command -v powerprofilesctl >/dev/null 2>&1; then
+    kv "Power profile" "$(powerprofilesctl get 2>/dev/null || echo n/a)"
+  fi
+}
+
+section_cpu() {
+  hdr "CPU"
+  local model cores mhz gov epp k tctl load
+  model="$(awk -F': ' '/^model name/{print $2; exit}' /proc/cpuinfo)"
+  cores="$(nproc)"
+  mhz="$(awk -F': ' '/^cpu MHz/{s+=$2; n++} END{if(n) printf "%.0f MHz avg", s/n}' /proc/cpuinfo)"
+  gov="$(rd /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+  epp="$(rd /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference)"
+  load="$(cut -d' ' -f1-3 /proc/loadavg)"
+  kv "Model" "${model} (${cores} threads)"
+  kv "Frequency" "${mhz}"
+  kv "Governor / EPP" "${gov:-n/a} / ${epp:-n/a}"
+  kv "Load (1/5/15)" "${load}"
+  if k="$(hwmon_by_name k10temp)"; then
+    tctl="$(rd "${k}/temp1_input")"
+    kv "Tctl (k10temp)" "${GOLD}$(milli_c "${tctl}")${R}"
+  fi
+}
+
+section_gpu() {
+  hdr "GPUs"
+  local a h busy vt vu temp pw n st drv
+  if a="$(find_gpu 0x1002)"; then
+    busy="$(rd "${a}/gpu_busy_percent")"
+    vt="$(rd "${a}/mem_info_vram_total")"; vu="$(rd "${a}/mem_info_vram_used")"
+    h=""
+    for h in "${a}"/hwmon/hwmon*; do [[ -d "${h}" ]] && break; done
+    temp="$(rd "${h}/temp1_input")"
+    pw="$(rd "${h}/power1_average" || rd "${h}/power1_input")"
+    kv "iGPU" "AMD Radeon 680M  ($(basename "${a}"), $(basename "$(readlink -f "${a}/driver")"))"
+    kv "  busy / temp" "${busy:-?}%  /  $(milli_c "${temp}")"
+    [[ -n "${vt}" ]] && kv "  VRAM" "$(( ${vu:-0} / 1048576 )) / $(( vt / 1048576 )) MiB"
+    [[ -n "${pw}" ]] && kv "  power" "$(awk -v p="${pw}" 'BEGIN{printf "%.1f W", p/1000000}')"
+  fi
+  if n="$(find_gpu 0x10de)"; then
+    st="$(rd "${n}/power/runtime_status")"
+    drv="$(rd /sys/module/nvidia/version)"
+    case "${st}" in
+      suspended) st="${FOAM}suspended (powered off)${R}" ;;
+      active)    st="${LOVE}active${R}  ${MUTED}(who: lsof +c0 /dev/nvidia*)${R}" ;;
+    esac
+    kv "dGPU" "NVIDIA RTX 4060 Laptop  ($(basename "${n}"), driver ${drv:-not loaded})"
+    kv "  runtime PM" "${st:-unknown}"
+    kv "  offload" "prime-run <app>   ·   Steam: prime-run %command%"
+  fi
+}
+
+section_mem() {
+  hdr "Memory"
+  awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} /^SwapTotal/{st=$2} /^SwapFree/{sf=$2}
+       END{printf "  \033[38;2;144;140;170m%-18s\033[0m \033[38;2;224;222;244m%.1f / %.1f GiB\033[0m\n", "RAM used", (t-a)/1048576, t/1048576;
+           printf "  \033[38;2;144;140;170m%-18s\033[0m \033[38;2;224;222;244m%.1f / %.1f GiB\033[0m\n", "Swap used", (st-sf)/1048576, st/1048576}' /proc/meminfo
+}
+
+section_battery() {
+  local b
+  for b in /sys/class/power_supply/BAT*; do
+    [[ -d "${b}" ]] || continue
+    hdr "Battery ($(basename "${b}"))"
+    local cap st full design pw cyc
+    cap="$(rd "${b}/capacity")"; st="$(rd "${b}/status")"
+    full="$(rd "${b}/energy_full" || rd "${b}/charge_full")"
+    design="$(rd "${b}/energy_full_design" || rd "${b}/charge_full_design")"
+    pw="$(rd "${b}/power_now")"; cyc="$(rd "${b}/cycle_count")"
+    kv "Charge" "${cap:-?}%  (${st:-?})"
+    [[ -n "${full}" && -n "${design}" && "${design}" != 0 ]] && kv "Health" "$(( full * 100 / design ))% of design"
+    [[ -n "${pw}" ]] && kv "Power draw" "$(awk -v p="${pw}" 'BEGIN{printf "%.1f W", p/1000000}')"
+    [[ -n "${cyc}" ]] && kv "Cycles" "${cyc}"
+    local thr; thr="$(rd "${b}/charge_control_end_threshold")" && kv "Charge limit" "${thr}%"
+  done
+}
+
+section_fans() {
+  hdr "Fans & EC (MSI)"
+  local ec=/sys/devices/platform/msi-ec
+  if [[ -d "${ec}" ]]; then
+    kv "EC firmware" "$(rd "${ec}/fw_version")"
+    kv "Shift mode" "$(rd "${ec}/shift_mode")"
+    kv "Fan mode" "$(rd "${ec}/fan_mode")"
+    kv "Cooler boost" "$(rd "${ec}/cooler_boost")"
+    kv "CPU fan / temp" "$(rd "${ec}/cpu/realtime_fan_speed")%  /  $(rd "${ec}/cpu/realtime_temperature")°C"
+    kv "GPU fan / temp" "$(rd "${ec}/gpu/realtime_fan_speed")%  /  $(rd "${ec}/gpu/realtime_temperature")°C"
+  else
+    kv "msi-ec" "${MUTED}not loaded (unsupported EC firmware or module missing)${R}"
+  fi
+}
+
+section_disks() {
+  hdr "Storage"
+  local h name
+  for h in /sys/class/hwmon/hwmon*; do
+    name="$(rd "${h}/name")"
+    [[ "${name}" == nvme ]] && kv "NVMe temp" "$(milli_c "$(rd "${h}/temp1_input")")"
+  done
+  df -h -x tmpfs -x devtmpfs -x efivarfs --output=target,size,used,avail,pcent 2>/dev/null \
+    | sed "1s/.*/  ${SUBTLE}&${R}/; 2,\$s/^/  /"
+}
+
+section_net() {
+  hdr "Network"
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null \
+      | awk -F: '$3=="connected"{printf "  \033[38;2;144;140;170m%-18s\033[0m \033[38;2;224;222;244m%s (%s)\033[0m\n", $1, $4, $2}'
+  fi
+  ip -br -4 addr show scope global 2>/dev/null | awk '{printf "  \033[38;2;144;140;170m%-18s\033[0m \033[38;2;224;222;244m%s\033[0m\n", $1, $3}'
+}
+
+section_sensors() {
+  command -v sensors >/dev/null 2>&1 || return 0
+  hdr "lm_sensors"
+  sensors 2>/dev/null | sed "s/^/  /; s/\(+[0-9.]*°C\)/${GOLD}\1${R}/g; s/\([0-9]* RPM\)/${FOAM}\1${R}/g"
+}
+
+print_all() {
+  printf '%s%s  Sakura Hardware%s  %s%s%s\n' "${B}" "${ROSE}" "${R}" "${MUTED}" "$(date '+%H:%M:%S')" "${R}"
+  section_host; section_cpu; section_gpu; section_mem; section_battery
+  section_fans; section_disks; section_net; section_sensors
+}
+
+loop() {   # $1 = render function, $2 = footer
+  trap 'tput cnorm; exit 0' INT TERM
+  tput civis
+  local key=""
+  while true; do
+    local frame; frame="$("$1")"
+    printf '\033[H\033[2J%s\n\n  %s%s%s' "${frame}" "${MUTED}" "$2" "${R}"
+    read -rsn1 -t 2 key || key=""
+    case "${key}" in
+      q|Q) break ;;
+      n|N) if [[ "$1" == print_gpus ]]; then tput cnorm; exec nvtop; fi ;;
+    esac
+  done
+  tput cnorm
+}
+
+print_gpus() {
+  printf '%s%s  Sakura GPUs%s  %s%s%s\n' "${B}" "${ROSE}" "${R}" "${MUTED}" "$(date '+%H:%M:%S')" "${R}"
+  section_gpu
+  printf '\n  %snvtop talks to the NVIDIA driver and wakes the RTX 4060 from D3.%s\n' "${SUBTLE}" "${R}"
+}
+
+case "${1:-}" in
+  --watch) loop print_all "q quit · auto-refresh 2 s · ctrl+shift+←/→ or alt+1/2/3 switch tabs" ;;
+  --gpus)
+    n="$(find_gpu 0x10de || true)"
+    if [[ -n "${n}" && "$(rd "${n}/power/runtime_status")" == active ]] && command -v nvtop >/dev/null; then
+      exec nvtop   # dGPU is already awake (game, prime-run) — show nvtop right away
+    fi
+    loop print_gpus "n open nvtop · q quit · auto-refresh 2 s" ;;
+  -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) print_all ;;
+esac

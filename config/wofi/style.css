@@ -1,0 +1,40 @@
+/* 桜 Sakura - wofi */
+@define-color base    #191724;
+@define-color surface #1f1d2e;
+@define-color overlay #26233a;
+@define-color muted   #6e6a86;
+@define-color text    #e0def4;
+@define-color love    #eb6f92;
+@define-color rose    #ebbcba;
+@define-color sakura  #f5c2d8;
+
+* { font-family: "Inter", "Symbols Nerd Font", "Source Han Sans JP", sans-serif; font-size: 14px; }
+
+window {
+  background-color: alpha(@base, 0.9);
+  border: 2px solid alpha(@sakura, 0.6);
+  border-radius: 20px;
+}
+#outer-box { padding: 14px; }
+#input {
+  background-color: alpha(@overlay, 0.85);
+  color: @text;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  margin-bottom: 10px;
+  box-shadow: none;
+}
+#input:focus { border: 1px solid alpha(@rose, 0.6); }
+#inner-box, #scroll { background: transparent; }
+#entry {
+  padding: 7px 12px;
+  margin: 2px 0;
+  border-radius: 14px;
+}
+#entry #text { color: @text; margin-left: 8px; }
+#entry:selected {
+  background: linear-gradient(90deg, alpha(@sakura, 0.95), alpha(@love, 0.85));
+}
+#entry:selected #text { color: @base; font-weight: 600; }
+#img { margin-right: 4px; }

@@ -1,0 +1,8 @@
+# AUR packages, built with yay. Every entry is soft-fail: a failed build is
+# logged and the installer continues.
+#
+# name                 why
+ffuf                 # web fuzzer (fallback: blackarch/ffuf when the BlackArch repo is enabled)
+burpsuite            # web proxy (fallback: blackarch/burpsuite)
+rose-pine-cursor     # XCursor theme BreezeX-RosePine-Linux
+rose-pine-hyprcursor # hyprcursor theme rose-pine-hyprcursor

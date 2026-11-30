@@ -1,0 +1,11 @@
+above_lock
+animation
+blur
+blur_popups
+dim_around
+ignore_alpha
+namespace
+no_anim
+no_screen_share
+order
+xray

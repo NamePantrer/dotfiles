@@ -1,0 +1,9 @@
+# Removed (pacman -Rdd) before the main install if present; the replacement named
+# in the comment is installed right after and provides the same dependency.
+# name              conflicts with
+pulseaudio          # pipewire-pulse
+jack2               # pipewire-jack
+gnu-netcat          # openbsd-netcat
+nvidia-open-dkms    # nvidia-open (stock linux kernel -> prebuilt module)
+tlp                 # power-profiles-daemon
+tlp-rdw             # depends on tlp

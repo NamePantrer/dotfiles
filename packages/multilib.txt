@@ -1,0 +1,5 @@
+# [multilib] - enabled idempotently in /etc/pacman.conf by install.sh.
+# The 32-bit Vulkan drivers are installed in the same transaction as steam so
+# pacman does not ask which vulkan-driver provider to use.
+lib32-mesa lib32-vulkan-radeon lib32-nvidia-utils lib32-vulkan-icd-loader
+steam

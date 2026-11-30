@@ -1,0 +1,40 @@
+# Official repos (core/extra). One or more names per line; '#' starts a comment.
+# Installed by install.sh with: pacman -Syu --needed
+
+# Kernel, microcode, firmware
+linux linux-headers amd-ucode linux-firmware sof-firmware dkms
+
+# Graphics: Radeon 680M (renders the desktop) + RTX 4060 (PRIME offload, runtime D3)
+mesa vulkan-radeon vulkan-icd-loader libva-utils mesa-utils vulkan-tools
+nvidia-open nvidia-utils nvidia-settings nvidia-prime
+
+# Hyprland desktop
+hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk hyprpaper hyprlock hypridle
+hyprpolkitagent hyprpicker hyprland-guiutils hyprcursor
+waybar wofi kitty mako libnotify grim slurp satty wl-clipboard cliphist
+
+# Login screen
+greetd greetd-tuigreet kbd
+
+# Audio, brightness, network, bluetooth, power
+brightnessctl playerctl pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack
+pavucontrol alsa-utils
+networkmanager network-manager-applet bluez bluez-utils blueman power-profiles-daemon
+
+# Hardware monitoring (Sakura Monitor: btop / nvtop / sakura-sysinfo)
+lm_sensors nvtop rocm-smi-lib lsof pciutils usbutils
+
+# Apps
+thunar gvfs tumbler thunar-archive-plugin file-roller firefox
+
+# Fonts
+ttf-jetbrains-mono-nerd ttf-ibmplex-mono-nerd ttf-nerd-fonts-symbols inter-font ttf-ibm-plex
+noto-fonts noto-fonts-cjk noto-fonts-emoji adobe-source-han-sans-jp-fonts
+
+# Shell and CLI tools
+zsh zsh-autosuggestions zsh-syntax-highlighting zsh-completions starship neovim
+git base-devel btop fastfetch unzip python xdg-user-dirs
+eza bat fzf zoxide ripgrep fd jq wget curl man-db
+
+# GTK / Qt theming
+qt5-wayland qt6-wayland qt5ct qt6ct adw-gtk-theme papirus-icon-theme nwg-look gnome-themes-extra

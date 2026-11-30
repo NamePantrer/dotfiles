@@ -1,0 +1,5 @@
+# machine-local state written into linked config dirs
+config/hypr/.use-dgpu-outputs
+config/nvim/lazy-lock.json
+*.sakura-bak*
+__pycache__/

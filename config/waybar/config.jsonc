@@ -1,0 +1,174 @@
+// 桜 Sakura - one floating pill, centered
+{
+  "layer": "top",
+  "position": "top",
+  "exclusive": true,
+  "height": 36,
+  "margin-top": 8,
+  "margin-left": 0,
+  "margin-right": 0,
+  "spacing": 2,
+  "reload_style_on_change": true,
+  "modules-left": [],
+  "modules-center": [
+    "custom/sakura",
+    "hyprland/workspaces",
+    "hyprland/language",
+    "clock",
+    "cpu",
+    "temperature",
+    "memory",
+    "custom/dgpu",
+    "pulseaudio",
+    "backlight",
+    "network",
+    "bluetooth",
+    "power-profiles-daemon",
+    "battery",
+    "tray"
+  ],
+  "modules-right": [],
+
+  "custom/sakura": {
+    "format": "桜",
+    "tooltip": true,
+    "tooltip-format": "SUPER+Space: apps\nSUPER+M: system monitor\nSUPER+F1: keybinds",
+    "on-click": "pkill -x wofi || wofi --show drun",
+    "on-click-right": "~/.config/hypr/scripts/cheatsheet.sh"
+  },
+  "hyprland/workspaces": {
+    "format": "{icon}",
+    "format-icons": {
+      "1": "一", "2": "二", "3": "三", "4": "四", "5": "五",
+      "6": "六", "7": "七", "8": "八", "9": "九", "10": "十",
+      "special": "󰴈",
+      "default": "·"
+    },
+    "persistent-workspaces": { "*": 5 },
+    "show-special": true
+  },
+  "hyprland/language": {
+    "format": "{}",
+    "format-en": "EN",
+    "format-ru": "RU",
+    "tooltip": false,
+    "on-click": "hyprctl switchxkblayout all next"
+  },
+  "clock": {
+    "interval": 1,
+    "format": "{:%H:%M}",
+    "format-alt": "{:%a %d.%m  %H:%M:%S}",
+    "tooltip-format": "<tt><small>{calendar}</small></tt>",
+    "on-click-right": "~/.config/hypr/scripts/wallpaper-next.sh",
+    "calendar": {
+      "mode": "month",
+      "weeks-pos": "right",
+      "format": {
+        "months": "<span color='#ebbcba'><b>{}</b></span>",
+        "days": "<span color='#e0def4'>{}</span>",
+        "weeks": "<span color='#6e6a86'>W{}</span>",
+        "weekdays": "<span color='#f6c177'><b>{}</b></span>",
+        "today": "<span color='#eb6f92'><b><u>{}</u></b></span>"
+      }
+    }
+  },
+  "cpu": {
+    "interval": 3,
+    "format": "󰻠 {usage}%",
+    "tooltip-format": "CPU {usage}%  ·  {avg_frequency} GHz\nload {load}\nclick: Sakura Monitor",
+    "states": { "warning": 70, "critical": 90 },
+    "on-click": "~/.config/hypr/scripts/monitor.sh 1"
+  },
+  "temperature": {
+    // Ryzen: k10temp lives on PCI 00:18.3, Tctl = temp1_input.
+    // This path is stable across boots (unlike hwmonN).
+    "hwmon-path-abs": "/sys/devices/pci0000:00/0000:00:18.3/hwmon",
+    "input-filename": "temp1_input",
+    "interval": 3,
+    "critical-threshold": 90,
+    "format": "{icon} {temperatureC}°",
+    "format-critical": "󰸁 {temperatureC}°",
+    "format-icons": ["󱃃", "󰔏", "󱃂"],
+    "tooltip-format": "CPU Tctl (k10temp) {temperatureC}°C\nclick: Hardware tab",
+    "on-click": "~/.config/hypr/scripts/monitor.sh 3"
+  },
+  "memory": {
+    "interval": 5,
+    "format": "󰍛 {percentage}%",
+    "tooltip-format": "RAM {used:0.1f}/{total:0.1f} GiB\nswap {swapUsed:0.1f}/{swapTotal:0.1f} GiB\nclick: Sakura Monitor",
+    "states": { "warning": 75, "critical": 90 },
+    "on-click": "~/.config/hypr/scripts/monitor.sh 1"
+  },
+  "custom/dgpu": {
+    // Reads sysfs runtime_status only, so the RTX 4060 is never woken up.
+    "exec": "~/.config/waybar/scripts/dgpu-status.sh",
+    "return-type": "json",
+    "interval": 5,
+    "format": "{}",
+    "on-click": "~/.config/hypr/scripts/monitor.sh 2"
+  },
+  "pulseaudio": {
+    "format": "{icon} {volume}%",
+    "format-muted": "󰝟 ",
+    "format-bluetooth": "{icon}󰂯 {volume}%",
+    "format-icons": {
+      "headphone": "󰋋",
+      "headset": "󰋎",
+      "default": ["󰕿", "󰖀", "󰕾"]
+    },
+    "scroll-step": 5,
+    "on-click": "pavucontrol",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "tooltip-format": "{desc}"
+  },
+  "backlight": {
+    "format": "{icon} {percent}%",
+    "format-icons": ["󰃞", "󰃟", "󰃠"],
+    "on-scroll-up": "brightnessctl -e4 -n2 set 2%+",
+    "on-scroll-down": "brightnessctl -e4 -n2 set 2%-"
+  },
+  "network": {
+    "format-wifi": "󰤨 ",
+    "format-ethernet": "󰈀 ",
+    "format-linked": "󰈁 ",
+    "format-disconnected": "󰤮 ",
+    "tooltip-format-wifi": "{essid}  {signalStrength}%\n{ipaddr}/{cidr}  ↓{bandwidthDownBytes} ↑{bandwidthUpBytes}",
+    "tooltip-format-ethernet": "{ifname}\n{ipaddr}/{cidr}",
+    "tooltip-format-disconnected": "offline",
+    "on-click": "kitty --class nmtui -e nmtui",
+    "on-click-right": "nm-connection-editor"
+  },
+  "bluetooth": {
+    "format": "󰂯",
+    "format-disabled": "󰂲",
+    "format-off": "󰂲",
+    "format-connected": "󰂱 {num_connections}",
+    "tooltip-format-connected": "{device_enumerate}",
+    "tooltip-format-enumerate-connected": "{device_alias}  {device_battery_percentage}%",
+    "on-click": "blueman-manager"
+  },
+  "power-profiles-daemon": {
+    "format": "{icon}",
+    "tooltip-format": "Power profile: {profile}\nDriver: {driver}\nclick: cycle",
+    "tooltip": true,
+    "format-icons": {
+      "default": "󰾅",
+      "performance": "󰓅",
+      "balanced": "󰾅",
+      "power-saver": "󰾆"
+    }
+  },
+  "battery": {
+    "interval": 30,
+    "states": { "warning": 25, "critical": 12 },
+    "format": "{icon} {capacity}%",
+    "format-charging": "󰂄 {capacity}%",
+    "format-plugged": "󰚥 {capacity}%",
+    "format-icons": ["󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
+    "tooltip-format": "{timeTo}\n{power} W"
+  },
+  "tray": {
+    "icon-size": 15,
+    "spacing": 8
+  }
+}

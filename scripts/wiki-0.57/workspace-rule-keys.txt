@@ -1,0 +1,15 @@
+animation
+border_size
+decorate
+default
+default_name
+float_gaps
+gaps_in
+gaps_out
+layout
+layout_opts
+monitor
+no_border
+no_rounding
+no_shadow
+persistent

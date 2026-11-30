@@ -1,0 +1,16 @@
+allow_input_capture
+auto_consuming
+click
+description
+device
+dont_inhibit
+drag
+ignore_mods
+locked
+long_press
+mouse
+non_consuming
+release
+repeating
+submap_universal
+transparent

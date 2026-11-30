@@ -1,0 +1,36 @@
+# 桜 Sakura - mako notifications
+font=Inter 11
+anchor=top-right
+outer-margin=10
+margin=8
+padding=14,16
+width=380
+height=160
+border-size=2
+border-radius=16
+icons=1
+max-icon-size=48
+default-timeout=6000
+layer=overlay
+max-visible=5
+sort=-time
+group-by=app-name
+
+background-color=#1f1d2ee6
+text-color=#e0def4
+border-color=#f5c2d8cc
+progress-color=over #eb6f9266
+
+[urgency=low]
+border-color=#403d52
+text-color=#908caa
+
+[urgency=high]
+border-color=#eb6f92
+default-timeout=0
+
+[app-name=screenshot]
+border-color=#c4a7e7
+
+[mode=do-not-disturb]
+invisible=1

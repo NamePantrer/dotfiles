@@ -1,0 +1,10 @@
+# Security tools from the official repos (extra). AUR ones are in aur.txt.
+nmap masscan whois bind tcpdump wireshark-qt
+gobuster sqlmap nikto
+john hashcat hashcat-utils hydra opencl-nvidia
+aircrack-ng hcxtools hcxdumptool
+metasploit
+ghidra radare2 rizin rz-cutter gdb pwndbg python-pwntools binwalk strace ltrace checksec ropgadget
+openbsd-netcat socat proxychains-ng tor openvpn wireguard-tools
+docker docker-compose
+sleuthkit foremost volatility3 perl-image-exiftool

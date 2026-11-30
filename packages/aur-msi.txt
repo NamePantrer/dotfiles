@@ -1,0 +1,5 @@
+# Installed only on MSI laptops (/sys/class/dmi/id/sys_vendor = Micro-Star...),
+# skipped with --no-msi. The msi-ec module refuses to load on EC firmware it
+# does not know, so installing it on an unsupported model is harmless.
+msi-ec-dkms-git      # kernel driver: fan mode, cooler boost, shift mode, battery limit
+mcontrolcenter-bin   # GUI for msi-ec (MSI Center-like)

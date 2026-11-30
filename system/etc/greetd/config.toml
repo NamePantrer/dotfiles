@@ -1,0 +1,12 @@
+# greetd - 桜 Sakura login. Installed to /etc/greetd/config.toml by install.sh.
+# tuigreet reads the rest of its look from /etc/tuigreet/config.toml.
+
+[terminal]
+# The greeter runs on VT1 (getty@tty1 is not used anymore).
+vt = 1
+
+[default_session]
+# (CLI flags duplicate /etc/tuigreet/config.toml so the look survives even without it.
+#  Plain Latin-1 text only: the console font has no CJK glyphs.)
+command = "tuigreet --cmd start-hyprland --time --remember --remember-user-session --asterisks --greeting 'sakura  ·  Arch Linux  ·  Hyprland' --theme 'border=lightmagenta;title=lightmagenta;text=gray;time=cyan;container=black;greet=lightmagenta;prompt=magenta;input=lightmagenta;action=darkgray;button=red'"
+user = "greeter"

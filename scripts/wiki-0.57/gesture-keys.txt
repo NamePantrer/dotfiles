@@ -1,0 +1,9 @@
+action
+direction
+fingers
+disable_inhibit
+mods
+scale
+workspace_name
+zoom_level
+mode
