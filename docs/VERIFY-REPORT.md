@@ -22,13 +22,13 @@ manual checks listed below. Result: **all PASS**.
 | waybar / swaync / swayosd / rofi styles use palette colour names only (no hard-coded hex) | PASS |
 | Wallpapers 01-06: 1920x1080, 4x4 pixel grid, 48 colours, clock zones below the bar | PASS |
 | Login: greetd runs ReGreet in cage, quiet kernel args + printk 3, greetd output to the journal | PASS |
-| Desktop clock on the bottom layer, click-through, autostarted | PASS |
-| Fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session | PASS |
+| Desktop clock on the bottom layer, click-through, autostarted; no idle drift timer, moves only on a wallpaper change | PASS |
+| Fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session; kitty graphics protocol with a chafa text fallback | PASS |
 | udev rule: `wheel` may switch msi-ec fan modes without a password | PASS |
 | Sakura Monitor tabs Resources / GPUs / Hardware match between session and script; window rule exists | PASS |
 | No Cyrillic in any text file | PASS |
-| Packages: 165 official names (archlinux.org JSON API), 7 AUR names (AUR RPC v5) | PASS (ffuf is flagged out-of-date in the AUR) |
-| Package conflicts inside the planned set of 172 (conflicts vs names + provides) | PASS: 0 pairs |
+| Packages: 166 official names (archlinux.org JSON API), 7 AUR names (AUR RPC v5) | PASS (ffuf is flagged out-of-date in the AUR) |
+| Package conflicts inside the planned set of 173 (conflicts vs names + provides) | PASS: 0 pairs |
 
 ## Manual checks
 

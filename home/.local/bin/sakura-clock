@@ -4,18 +4,18 @@
 Lives on the layer-shell BOTTOM layer: above the wallpaper, below every
 window, never takes clicks or keyboard focus. Colours come from the matugen
 palette (~/.config/sakura/palette.json) and follow every wallpaper change.
-It drifts slowly between "safe zones" of the current wallpaper (calm areas
-that do not cover the torii, Mount Fuji, ...):
+It sits still in the first "safe zone" of the current wallpaper (a calm area
+that does not cover the torii, Mount Fuji, ...) and only moves, with a
+1.5 s slide, when the wallpaper changes. There is no idle drift timer.
+Zones come from:
   1. curated zones in ~/.config/hypr/wallpapers/zones.json
   2. otherwise zones computed once by `sakura-zones` and cached
   3. otherwise the top-left / top-right corners
 
-Cost: one tiny redraw per second; a move is a 6 s ease (30 fps) every
---dwell seconds, then the process sleeps again.
+Cost: one tiny redraw per second; a slide (30 fps) only on a wallpaper change.
 
-Usage: sakura-clock [--dwell SECONDS] [--demo]
+Usage: sakura-clock
 """
-import argparse
 import hashlib
 import json
 import math
@@ -111,9 +111,8 @@ def ease(t):  # easeInOutCubic
 
 
 class Clock(Gtk.Window):
-    def __init__(self, dwell, demo):
+    def __init__(self):
         super().__init__()
-        self.dwell, self.demo = dwell, demo
         self.pal = load_palette()
         self.zones = zones_for(self.pal.get("image"))
         self.luma = zone_luma(self.pal.get("image"), self.zones)
@@ -142,7 +141,6 @@ class Clock(Gtk.Window):
 
         self.jump_to(0)
         GLib.timeout_add_seconds(1, self.tick)
-        GLib.timeout_add_seconds(self.dwell, self.next_zone)
         mon = Gio.File.new_for_path(PALETTE).monitor_file(Gio.FileMonitorFlags.NONE, None)
         mon.connect("changed", self.on_palette)
         self._mon = mon
@@ -173,15 +171,11 @@ class Clock(Gtk.Window):
         self.zone_i = i
         self.place(*self.target(i))
 
-    def next_zone(self):
-        if len(self.zones) > 1:
-            self.move_to((self.zone_i + 1) % len(self.zones))
-        return True
-
-    def move_to(self, i, duration=None):
+    def move_to(self, i, duration=1.5):
+        """Slide to zone i of the current wallpaper (only called on a wallpaper change)."""
         start, end = self.pos, self.target(i)
         self.zone_i = i
-        dur = duration or (2.5 if self.demo else 6.0)
+        dur = duration
         t0 = time.monotonic()
         if self.anim:
             GLib.source_remove(self.anim)
@@ -207,7 +201,7 @@ class Clock(Gtk.Window):
         if changed_image:
             self.zones = zones_for(pal.get("image"))
             self.luma = zone_luma(pal.get("image"), self.zones)
-            self.move_to(0, 1.2)
+            self.move_to(0)
         self.area.queue_draw()
         return False
 
@@ -265,13 +259,7 @@ class Clock(Gtk.Window):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="pixel clock on the wallpaper layer")
-    ap.add_argument("--dwell", type=int, default=300, help="seconds between moves (default 300)")
-    ap.add_argument("--demo", action="store_true", help="fast moves for previews")
-    a = ap.parse_args()
-    if a.demo and a.dwell == 300:
-        a.dwell = 4
-    Clock(a.dwell, a.demo)
+    Clock()
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, Gtk.main_quit)
     Gtk.main()
 

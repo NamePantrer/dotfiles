@@ -240,9 +240,13 @@ check "quiet console: printk 3 + quiet kernel args via install.sh" \
 check "greetd output goes to the journal" "grep -q 'StandardOutput=journal' system/etc/systemd/system/greetd.service.d/10-sakura.conf"
 check "sakura-clock: bottom layer (below windows), click-through" \
   "grep -q 'Layer.BOTTOM' home/.local/bin/sakura-clock && grep -q 'input_shape_combine_region' home/.local/bin/sakura-clock"
+check "sakura-clock: no idle drift timer, moves only on a wallpaper change" \
+  "! grep -qE 'timeout_add_seconds\\(self\\.dwell|next_zone|--dwell' home/.local/bin/sakura-clock && grep -q 'changed_image' home/.local/bin/sakura-clock"
 check "sakura-clock autostarts" "grep -q sakura-clock config/hypr/scripts/autostart.sh"
 check "fetch greeting: GitHub avatar shipped, zsh-only, disabled in the monitor session" \
   "[[ -s config/fastfetch/avatar.png ]] && grep -q sakura-fetch home/.zshrc && grep -q 'SAKURA_NO_FETCH=1 btop' config/kitty/monitor.session"
+check "fetch avatar: kitty graphics protocol (rounded, soft) with a chafa / half-block text fallback" \
+  "grep -q 'logo-type kitty-direct' home/.local/bin/sakura-fetch && grep -q 'logo-type file-raw' home/.local/bin/sakura-fetch && grep -q 'rounded_rectangle' home/.local/bin/sakura-avatar && grep -qw chafa packages/pacman.txt"
 check "msi-fan.sh status hides the module when msi-ec is missing" \
   "[[ -d /sys/devices/platform/msi-ec || \"\$(bash config/hypr/scripts/msi-fan.sh status)\" == '{\"text\": \"\"}' ]]"
 check "udev rule: wheel may switch fan modes without a password" "grep -q 'chgrp wheel' system/etc/udev/rules.d/90-sakura-msi-ec.rules"

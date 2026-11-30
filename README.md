@@ -72,8 +72,8 @@ and logs everything to `~/dotfiles-install.log`.
 | Control centre | swaync | Wi-Fi / Bluetooth / mic / fan profile / Cooler Boost / power profile / wallpaper / lock, volume, screen and keyboard backlight sliders, notifications |
 | OSD | swayosd | volume / brightness / caps lock pill |
 | Launcher / menus | rofi 2 (Wayland) | apps, wallpaper grid, power menu, Wi-Fi, clipboard, keybind cheat sheet |
-| Desktop clock | `sakura-clock` (GTK3 layer-shell) | DepartureMono pixel clock on the wallpaper layer (below windows, click-through); drifts between safe zones every 5 min |
-| Terminal | kitty + fastfetch | greeting with the GitHub avatar as palette-coloured half-block art (interactive shells only) |
+| Desktop clock | `sakura-clock` (GTK3 layer-shell) | DepartureMono pixel clock on the wallpaper layer (below windows, click-through); stays in one safe zone and slides to a new one only when the wallpaper changes |
+| Terminal | kitty + fastfetch | greeting with the real GitHub avatar: rounded, softly smoothed, palette-tinted image via the kitty graphics protocol; chafa text art in other terminals (interactive shells only) |
 | Lock / idle | hyprlock, hypridle | same "pixel shrine" design as the login screen |
 | Login | greetd + ReGreet (cage) | wallpaper + palette of the last desktop session |
 | Monitor | kitty session `sakura-monitor` | tabs **Resources** (btop), **GPUs** (load graphs), **Hardware** (`sakura-sysinfo` cards) |

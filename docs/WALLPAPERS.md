@@ -22,8 +22,9 @@ logical pixel is a crisp 4x4 block. `scripts/verify.sh` checks the size and the 
 
 `zones.json` lists, per wallpaper, hand-picked areas (fractions of the screen) where the
 desktop clock may sit without covering the scene's subject (torii, Fuji, pagoda, ...). The
-clock drifts between them every 5 minutes and picks a dark or light tone from the brightness
-under it. For a wallpaper without an entry, `sakura-zones` finds calm areas automatically
+clock stays still in the first zone of the current wallpaper (no idle drift); only when the
+wallpaper changes does it slide (1.5 s) to the first zone of the new one. It picks a dark or
+light tone from the brightness under it. For a wallpaper without an entry, `sakura-zones` finds calm areas automatically
 (low edge density, away from the most salient region).
 
 ## Use your own
