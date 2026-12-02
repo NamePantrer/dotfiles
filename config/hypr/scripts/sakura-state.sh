@@ -14,7 +14,7 @@
 # This file only keeps what those forget across a full power-off:
 #   webcam, MSI fan profile, Cooler Boost, touchpad, notification DND.
 #
-#   sakura-state.sh restore          login (autostart, after swaync)
+#   sakura-state.sh restore          login (autostart, after swaync, before waybar)
 #   sakura-state.sh save             logout / shutdown (systemd ExecStop)
 #   sakura-state.sh note KEY VALUE   a toggle just changed
 #   sakura-state.sh dnd-toggle       swaync DND + remember it
@@ -103,6 +103,8 @@ restore_fan() {
   p="$(get fan_profile)"
   case "${p}" in
     silent|balanced|performance)
+      # QUIET skips the bar signal. waybar is started after this restore, and a
+      # realtime signal before its handler is installed kills the bar.
       SAKURA_FAN_NO_PPD=1 SAKURA_FAN_QUIET=1 "${FAN}" set "${p}" >/dev/null 2>&1 || true
       ;;
   esac

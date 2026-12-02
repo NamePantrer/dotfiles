@@ -127,7 +127,8 @@ hl.env("VDPAU_DRIVER", "radeonsi")
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function()
-    -- wallpaper + palette first, then bar, notifications, OSD and the desktop clock
+    -- wallpaper + palette, notifications, settings restore, then the bar.
+    -- waybar starts last: a fan-profile signal while it is still starting kills it.
     hl.exec_cmd(scripts .. "/autostart.sh")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("systemctl --user start hyprpolkitagent.service")

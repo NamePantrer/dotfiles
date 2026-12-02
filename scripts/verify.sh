@@ -151,6 +151,87 @@ else: print("  FAIL  waybar: custom/fan module missing"); bad = 1
 sys.exit(bad)
 PY
 
+section "waybar: realtime signals cannot kill a starting bar"
+raw="$(grep -RInE 'pkill[[:space:]].*RTMIN|kill[[:space:]].*RTMIN|SIGRTMIN' \
+  --exclude=verify.sh --exclude=waybar-signal.sh \
+  install.sh config home system scripts || true)"
+if [[ -n "${raw}" ]]; then
+  fail "raw realtime signal outside waybar_signal"
+  printf '%s\n' "${raw}"
+else
+  pass "no script sends a raw realtime signal to waybar"
+fi
+if grep -q 'waybar_signal 9' config/hypr/scripts/msi-fan.sh \
+   && ! grep -q 'pkill' config/hypr/scripts/msi-fan.sh; then
+  pass "msi-fan refreshes the bar through waybar_signal"
+else
+  fail "msi-fan must call waybar_signal and must not pkill the bar"
+fi
+if grep -q '^Restart=on-failure$' config/systemd/user/sakura-waybar.service \
+   && grep -q 'waybar-run.sh' config/systemd/user/sakura-waybar.service \
+   && ! grep -E -q '^[^#]*waybar >/dev/null' config/hypr/scripts/autostart.sh; then
+  pass "waybar is a user service with Restart=on-failure, not a bare autostart"
+else
+  fail "waybar must be sakura-waybar.service (Restart=on-failure), started from autostart"
+fi
+python3 - <<'PY' || fail "waybar must start after the settings restore"
+from pathlib import Path
+lines = [ln for ln in Path("config/hypr/scripts/autostart.sh").read_text().splitlines()
+         if ln.strip() and not ln.strip().startswith("#")]
+restore = next(i for i, ln in enumerate(lines) if "sakura-state.sh" in ln and "restore" in ln)
+call = next(i for i, ln in enumerate(lines) if ln.strip() == "start_waybar")
+if restore > call:
+    raise SystemExit("restore runs after the bar")
+PY
+pass "settings restore runs before waybar"
+if WAYBAR_CONFIG=config/waybar/config.jsonc bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal_allowed 9'; then
+  pass "signal 9 belongs to a module that is on the bar"
+else
+  fail "custom/fan signal 9 is not on a visible module"
+fi
+if WAYBAR_CONFIG=config/waybar/config.jsonc bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal_allowed 3'; then
+  fail "an unconfigured waybar signal was allowed"
+else
+  pass "an unconfigured waybar signal is refused"
+fi
+orphan="$(mktemp)"
+printf '%s\n' '{"modules-left":["clock"],"clock":{},"custom/orphan":{"signal":4}}' > "${orphan}"
+if WAYBAR_CONFIG="${orphan}" bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal_allowed 4'; then
+  fail "a signal on a module that is not on the bar was allowed"
+else
+  pass "a signal whose module is not on the bar is refused"
+fi
+rm -f "${orphan}"
+# Linux comm is the executable name, not argv[0], so this is a real "waybar".
+wb="$(mktemp -d)"
+cp "$(command -v sleep)" "${wb}/waybar"
+"${wb}/waybar" 60 >/dev/null 2>&1 &
+young=$!
+disown "${young}" 2>/dev/null || true
+sleep 0.2
+WAYBAR_CONFIG=config/waybar/config.jsonc bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal 9' || true
+if kill -0 "${young}" 2>/dev/null; then
+  pass "a waybar younger than 5s is not signalled"
+else
+  fail "a young waybar was killed by the realtime signal"
+fi
+kill "${young}" 2>/dev/null || true
+wait "${young}" 2>/dev/null || true
+"${wb}/waybar" 60 >/dev/null 2>&1 &
+ready=$!
+disown "${ready}" 2>/dev/null || true
+sleep 0.2
+WAYBAR_CONFIG=config/waybar/config.jsonc WAYBAR_SIGNAL_MIN_AGE=0 \
+  bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal 9' || true
+if kill -0 "${ready}" 2>/dev/null; then
+  fail "a ready waybar was not signalled"
+  kill "${ready}" 2>/dev/null || true
+else
+  pass "a waybar past the age threshold receives the signal"
+fi
+wait "${ready}" 2>/dev/null || true
+rm -rf "${wb}"
+
 section "hyprlang configs vs wiki (hyprlock / hypridle)"
 for app in hyprlock hypridle; do
   missing=""

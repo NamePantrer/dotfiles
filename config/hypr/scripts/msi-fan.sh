@@ -9,6 +9,8 @@
 #   msi-fan.sh boost-state       prints true/false (swaync toggle)
 #   msi-fan.sh profile           prints the current profile name
 set -euo pipefail
+# shellcheck source=config/hypr/scripts/waybar-signal.sh
+source "$(dirname "${BASH_SOURCE[0]}")/waybar-signal.sh"
 # MSI_EC_ROOT / MSI_HWMON_ROOT only exist so tests and previews can use a fake sysfs.
 EC="${MSI_EC_ROOT:-/sys/devices/platform/msi-ec}"
 HWMON="${MSI_HWMON_ROOT:-/sys/class/hwmon}"
@@ -56,7 +58,11 @@ set_profile() {
   if [[ -x "${icons}" && "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
     "${icons}" refresh || true
   fi
-  pkill -RTMIN+9 -x waybar 2>/dev/null || true
+  # Quiet restore runs before the bar exists. waybar_signal also refuses a bar
+  # that has been up for less than 5s, or a signal whose module is not on the bar.
+  if [[ "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
+    waybar_signal 9
+  fi
 }
 
 boost() {
@@ -79,7 +85,11 @@ boost() {
   if [[ -x "${icons}" && "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
     "${icons}" refresh || true
   fi
-  pkill -RTMIN+9 -x waybar 2>/dev/null || true
+  # Quiet restore runs before the bar exists. waybar_signal also refuses a bar
+  # that has been up for less than 5s, or a signal whose module is not on the bar.
+  if [[ "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
+    waybar_signal 9
+  fi
 }
 
 fan_line() {   # $1 = cpu|gpu -> "42% · 2650 RPM · 61°C" (RPM only when a hwmon reports it)

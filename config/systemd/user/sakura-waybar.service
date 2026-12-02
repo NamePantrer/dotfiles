@@ -1,0 +1,11 @@
+[Unit]
+Description=Sakura bar
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.config/hypr/scripts/waybar-run.sh
+Restart=on-failure
+RestartSec=1
+StartLimitIntervalSec=60
+StartLimitBurst=5
