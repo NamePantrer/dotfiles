@@ -14,9 +14,6 @@ SUPER + ALT + W                next wallpaper
 SUPER + ALT + F                fan profile: silent / balanced / performance
 SUPER + ALT + B                Cooler Boost on/off
 SUPER + ALT + K                keyboard backlight on/off
-XF86KbdBrightnessUp            keyboard backlight up
-XF86KbdBrightnessDown          keyboard backlight down
-XF86KbdLightOnOff              keyboard backlight on/off
 SUPER + Q                      close window
 SUPER + SHIFT + Q              kill window process
 SUPER + F                      fullscreen
@@ -96,6 +93,18 @@ XF86AudioMute                  mute
 XF86AudioMicMute               mute microphone
 XF86MonBrightnessUp            brightness up
 XF86MonBrightnessDown          brightness down
+XF86KbdBrightnessUp            keyboard backlight up
+XF86KbdBrightnessDown          keyboard backlight down
+XF86KbdLightOnOff              keyboard backlight on/off
+XF86TouchpadToggle             touchpad on/off
+XF86TouchpadOn                 touchpad on
+XF86TouchpadOff                touchpad off
+XF86WebCam                     webcam on/off
+XF86RFKill                     airplane mode
+XF86WLAN                       wifi radio
+XF86Bluetooth                  bluetooth radio
+XF86Tools                      MSI Center
+XF86Display                    display key (logged)
 XF86AudioNext                  next track
 XF86AudioPrev                  previous track
 XF86AudioPlay                  play/pause

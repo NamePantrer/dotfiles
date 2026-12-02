@@ -1,0 +1,15 @@
+Sakura wallpapers
+=================
+
+01-sakura-torii.png through 06-autumn-temple.png
+  Original artwork made for this repository (painted, then snapped to the
+  4x4 pixel grid with scripts/pixelize.py). No third-party image was copied.
+  Redistribution is allowed as part of this dotfiles repository.
+
+07-night-train.png through 24-comet-roof.png
+  Original pixel art drawn by scripts/generate-wallpapers.py.
+  Dedicated to the public domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+  You can copy, modify, and redistribute these eighteen images for any purpose.
+
+The scene list, the palette each one is meant to feed into matugen, and how
+the switcher uses them: docs/WALLPAPERS.md.

@@ -89,7 +89,7 @@
         "SHIFT"
       ],
       "key": "N",
-      "action": "exec_cmd swaync-client -d -sw",
+      "action": "exec_cmd ~/.config/hypr/scripts/sakura-state.sh dnd-toggle",
       "note": "toggle do not disturb"
     },
     {
@@ -149,27 +149,6 @@
         "ALT"
       ],
       "key": "K",
-      "action": "exec_cmd ~/.config/hypr/scripts/kbd-backlight.sh toggle",
-      "note": "keyboard backlight on/off"
-    },
-    {
-      "submap": "default",
-      "mods": [],
-      "key": "XF86KbdBrightnessUp",
-      "action": "exec_cmd ~/.config/hypr/scripts/kbd-backlight.sh up",
-      "note": "keyboard backlight up"
-    },
-    {
-      "submap": "default",
-      "mods": [],
-      "key": "XF86KbdBrightnessDown",
-      "action": "exec_cmd ~/.config/hypr/scripts/kbd-backlight.sh down",
-      "note": "keyboard backlight down"
-    },
-    {
-      "submap": "default",
-      "mods": [],
-      "key": "XF86KbdLightOnOff",
       "action": "exec_cmd ~/.config/hypr/scripts/kbd-backlight.sh toggle",
       "note": "keyboard backlight on/off"
     },
@@ -876,43 +855,127 @@
       "submap": "default",
       "mods": [],
       "key": "XF86AudioRaiseVolume",
-      "action": "exec_cmd swayosd-client --output-volume raise --max-volume 100",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh volume-up",
       "note": "volume up"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86AudioLowerVolume",
-      "action": "exec_cmd swayosd-client --output-volume lower",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh volume-down",
       "note": "volume down"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86AudioMute",
-      "action": "exec_cmd swayosd-client --output-volume mute-toggle",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh volume-mute",
       "note": "mute"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86AudioMicMute",
-      "action": "exec_cmd swayosd-client --input-volume mute-toggle",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh mic-mute",
       "note": "mute microphone"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86MonBrightnessUp",
-      "action": "exec_cmd swayosd-client --brightness raise",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh brightness-up",
       "note": "brightness up"
     },
     {
       "submap": "default",
       "mods": [],
       "key": "XF86MonBrightnessDown",
-      "action": "exec_cmd swayosd-client --brightness lower",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh brightness-down",
       "note": "brightness down"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86KbdBrightnessUp",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh kbd-up",
+      "note": "keyboard backlight up"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86KbdBrightnessDown",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh kbd-down",
+      "note": "keyboard backlight down"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86KbdLightOnOff",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh kbd-toggle",
+      "note": "keyboard backlight on/off"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86TouchpadToggle",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh touchpad",
+      "note": "touchpad on/off"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86TouchpadOn",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh touchpad-on",
+      "note": "touchpad on"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86TouchpadOff",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh touchpad-off",
+      "note": "touchpad off"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86WebCam",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh webcam",
+      "note": "webcam on/off"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86RFKill",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh airplane",
+      "note": "airplane mode"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86WLAN",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh wifi",
+      "note": "wifi radio"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86Bluetooth",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh bluetooth",
+      "note": "bluetooth radio"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86Tools",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh tools",
+      "note": "MSI Center"
+    },
+    {
+      "submap": "default",
+      "mods": [],
+      "key": "XF86Display",
+      "action": "exec_cmd ~/.config/hypr/scripts/fn-actions.sh display",
+      "note": "display key (logged)"
     },
     {
       "submap": "default",

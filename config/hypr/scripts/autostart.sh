@@ -21,4 +21,9 @@ waybar >/dev/null 2>&1 &
 swaync >/dev/null 2>&1 &
 swayosd-server -s "${HOME}/.config/swayosd/style.css" >/dev/null 2>&1 &
 "${BIN}/sakura-clock" >>"${LOG%/*}/clock.log" 2>&1 &
+# ALC256 switches + speaker mute intent. flock inside the script: one watcher.
+"${HOME}/.config/hypr/scripts/audio-route.sh" watch >>"${LOG%/*}/audio.log" 2>&1 &
+# Settings with no native store (webcam, fan profile, DND, touchpad).
+"${HOME}/.config/hypr/scripts/sakura-state.sh" restore >>"${LOG}" 2>&1 || echo "sakura-state restore failed"
+python3 "${HOME}/.config/hypr/scripts/notify-guard.py" >>"${LOG%/*}/notify.log" 2>&1 &
 disown -a

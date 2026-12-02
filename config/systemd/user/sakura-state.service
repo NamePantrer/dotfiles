@@ -1,0 +1,12 @@
+[Unit]
+Description=Save Sakura settings on logout and shutdown
+PartOf=default.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=%h/.config/hypr/scripts/sakura-state.sh save
+
+[Install]
+WantedBy=default.target

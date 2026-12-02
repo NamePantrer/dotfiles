@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Keyboard backlight (Fn keys = XF86KbdBrightnessUp/Down/LightOnOff, SUPER+ALT+K toggles): brightnessctl on the
-# first *kbd_backlight LED (msi::kbd_backlight on MSI). brightnessctl talks to
-# systemd-logind, so no root or udev rule is needed.
+# Keyboard backlight. Fn keys and SUPER+ALT+K call this (or fn-actions.sh).
+# brightnessctl -m prints "class,device,brightness,percent,max": the device
+# name is field 2 (msiacpi::kbd_backlight on this MSI), not field 1.
 #   kbd-backlight.sh up|down|toggle|get
 set -euo pipefail
-dev="$(brightnessctl -l -m -c leds 2>/dev/null | cut -d, -f1 | grep -m1 'kbd_backlight' || true)"
-[[ -n "${dev}" ]] || { notify-send -a kbd "Keyboard light" "no kbd_backlight LED found"; exit 0; }
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 case "${1:-get}" in
-  up)     brightnessctl -q -d "${dev}" set 1+ ;;
-  down)   brightnessctl -q -d "${dev}" set 1- ;;
-  toggle) if [[ "$(brightnessctl -d "${dev}" get)" == 0 ]]; then brightnessctl -q -d "${dev}" set 100%; else brightnessctl -q -d "${dev}" set 0; fi ;;
-  get)    brightnessctl -d "${dev}" -m | cut -d, -f4; exit 0 ;;
+  up|down|toggle) exec "${here}/fn-actions.sh" "kbd-$1" ;;
+  get)
+    dev="$(brightnessctl -l -m -c leds 2>/dev/null | awk -F, '$2 ~ /kbd_backlight/ {print $2; exit}')"
+    [[ -n "${dev}" ]] || exit 0
+    brightnessctl -d "${dev}" -m | awk -F, '{print $4}'
+    ;;
+  *) exec "${here}/fn-actions.sh" "$@" ;;
 esac
-pct="$(brightnessctl -d "${dev}" -m | cut -d, -f4 | tr -d %)"
-notify-send -a kbd -h string:x-canonical-private-synchronous:kbd -h "int:value:${pct}" "Keyboard light" "${pct}%" -t 1200 || true

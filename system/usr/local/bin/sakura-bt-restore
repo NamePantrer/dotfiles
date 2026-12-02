@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Put Bluetooth back the way systemd-rfkill left it.
+#
+# bluez AutoEnable defaults to true and powers every adapter it finds, which
+# undoes a soft-block the user set before shutdown. install.sh sets
+# AutoEnable=false. An unblocked adapter then stays powered off unless
+# something turns it on: if rfkill says it is NOT soft-blocked, the last
+# state was on, so power it. A soft-block means the user turned it off.
+set -euo pipefail
+
+for _ in $(seq 30); do
+  bluetoothctl list 2>/dev/null | grep -q . && break
+  sleep 0.5
+done
+
+blocked=0
+if rfkill list bluetooth 2>/dev/null | grep -q 'Soft blocked: yes'; then
+  blocked=1
+fi
+
+if (( blocked )); then
+  bluetoothctl power off >/dev/null 2>&1 || true
+else
+  bluetoothctl power on >/dev/null 2>&1 || true
+fi

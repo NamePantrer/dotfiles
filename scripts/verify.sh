@@ -19,7 +19,8 @@ section() { printf '\n== %s\n' "$*"; }
 section "Shell scripts: bash -n / sh -n + shellcheck"
 mapfile -t SCRIPTS < <(
   printf '%s\n' install.sh scripts/verify.sh scripts/make-fallback-palette.sh \
-    home/.local/bin/sakura-theme home/.local/bin/sakura-fetch system/usr/local/bin/sakura-greeter
+    home/.local/bin/sakura-theme home/.local/bin/sakura-fetch system/usr/local/bin/sakura-greeter \
+    system/usr/local/bin/sakura-bt-restore
   find config -name '*.sh' | sort
 )
 for s in "${SCRIPTS[@]}"; do
@@ -32,7 +33,8 @@ if command -v zsh >/dev/null 2>&1; then
 fi
 
 section "Python tools: py_compile + executable"
-for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar; do
+for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar \
+         config/hypr/scripts/wifi-ask.py config/hypr/scripts/notify-guard.py scripts/generate-wallpapers.py; do
   if python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "${f}" && [[ -x "${f}" ]]; then pass "python ${f}"; else fail "python ${f}"; fi
 done
 
@@ -284,6 +286,12 @@ check "udev rule: wheel may switch fan modes without a password" "grep -q 'chgrp
 check "browsers run native Wayland (MOZ_ENABLE_WAYLAND + Chromium/Electron ozone flags)" \
   "grep -q MOZ_ENABLE_WAYLAND config/hypr/hyprland.lua && grep -q -- --ozone-platform-hint=auto config/chromium-flags.conf && grep -q chromium-flags.conf install.sh"
 check "no submaps in hyprland.lua (no resize mode that can swallow typing)" "! grep -q define_submap config/hypr/hyprland.lua"
+check "hypridle uses the laptop idle timeouts (30 min dim, 31 min lock, 31.5 min dpms, 60 min suspend)" \
+  "grep -q 'timeout = 1800' config/hypr/hypridle.conf && grep -q 'timeout = 1860' config/hypr/hypridle.conf && grep -q 'timeout = 1890' config/hypr/hypridle.conf && grep -q 'timeout = 3600' config/hypr/hypridle.conf"
+check "swaync critical notifications time out and a clear-all tracker is wired" \
+  "grep -q '\"timeout-critical\": 10' config/swaync/config.template.json && grep -q sakura-notify-track.sh config/swaync/config.template.json"
+check "wifi password is a Gtk entry, enterprise asks for identity" \
+  "grep -q wifi-ask.py config/hypr/scripts/wifi-menu.sh && grep -q set_visibility config/hypr/scripts/wifi-ask.py && grep -q 802-1x.identity config/hypr/scripts/wifi-menu.sh"
 
 section "Sakura Monitor wiring"
 sess=config/kitty/monitor.session

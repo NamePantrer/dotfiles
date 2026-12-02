@@ -1,0 +1,5 @@
+# Mute and mic-mute LEDs exposed by msi-ec (platform::mute, platform::micmute).
+# The active seat writes them when the speaker or the microphone is muted.
+# Keyboard backlight stays with systemd-backlight / logind (do not chmod it).
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="platform::mute", GROUP="wheel", MODE="0664"
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="platform::micmute", GROUP="wheel", MODE="0664"

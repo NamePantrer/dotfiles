@@ -67,7 +67,7 @@ and logs everything to `~/dotfiles-install.log`.
 |---|---|---|
 | Compositor | Hyprland 0.57 (`config/hypr/hyprland.lua`) | renders on the Radeon; RTX sleeps (D3cold) until `prime-run` |
 | Palette | matugen 4 (`config/matugen`) | `sakura-theme set/next/random/pick` re-colours every app from the wallpaper |
-| Wallpapers | awww (ex swww) | 6 pixel-art scenes, 1920x1080, picker (`SUPER+SHIFT+W`), rotation timer ([details](docs/WALLPAPERS.md)) |
+| Wallpapers | awww (ex swww) | 24 pixel-art scenes, 1920x1080, picker (`SUPER+SHIFT+W`), rotation timer ([details](docs/WALLPAPERS.md)) |
 | Bar | waybar | end4-style pills, Material Symbols (thin), one network icon, MSI fan profile module |
 | Control centre | swaync | Wi-Fi / Bluetooth / mic / fan profile / Cooler Boost / power profile / wallpaper / lock, volume, screen and keyboard backlight sliders, notifications |
 | OSD | swayosd | volume / brightness / caps lock pill |
@@ -119,6 +119,33 @@ except media/XF86 keys and `Print`, so nothing can fire while you type (checked 
 | `SUPER+L` / `SUPER+Escape` | lock / power menu |
 | `Print` / `SUPER+ALT+Print` | area screenshot / screenshot + satty |
 | `ALT+SHIFT` | US / RU layout |
+
+## This laptop (MSI Bravo 15 C7VF)
+
+After pulling, run `./install.sh` and reboot so the system pieces land: Bluetooth
+`AutoEnable=false`, the rfkill restore service, msi-ec udev rules (webcam + mute LEDs),
+and removal of mako/dunst. Configs are symlinks, so the Hyprland session picks the rest
+up at the next login. Detail and the exact check for each item: [docs/HARDWARE.md](docs/HARDWARE.md).
+
+* **Speakers.** ALC256 Master/Speaker/Headphone switches were coming up muted, and the
+  PipeWire sink stayed muted when the volume moved. The first login unmutes once; mute
+  after that is remembered, and the switches are put back after every boot.
+* **Fn keys.** Volume, brightness, keyboard light (Fn+PgUp/PgDn), mic, touchpad, webcam,
+  airplane and MSI Center are bound to the `XF86*` symbols those keys emit, with a swayosd
+  pill. `wev` shows the symbol. Combos the `msi-wmi` driver drops (webcam `0x57`, WLAN
+  `0x5f`, Bluetooth `0x56`, touchpad `0x08`) never reach Hyprland; the manual mapping and
+  the `dmesg` check are in the hardware notes.
+* **Settings.** Wi-Fi radio, Bluetooth, volume and mute, both backlights, the power
+  profile and the current wallpaper already have a system store and are left there.
+  Webcam, fan profile, Cooler Boost, touchpad and notification Do Not Disturb are saved
+  on change and again on logout, then restored at login. Open apps are not restored.
+* **Wi-Fi.** The password is a masked Gtk field, not the rofi Search box. Enterprise
+  (802.1X) asks for identity and password, PEAP+MSCHAPv2 by default, with optional
+  anonymous identity, domain and CA.
+* **Notifications.** swaync only. Popups time out (critical included), at most four at
+  once, and a Clear all pill sits under the stack.
+* **Idle.** Dim and keyboard light at 30 min, lock at 31 min, screen off at 31.5 min,
+  suspend on battery at 60 min.
 
 ## Troubleshooting
 

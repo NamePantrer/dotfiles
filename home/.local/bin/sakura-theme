@@ -17,10 +17,16 @@ PATH="$(dirname "$(readlink -f "$0")"):${HOME}/.local/bin:${PATH}"
 
 WALL_DIR="${HOME}/.config/hypr/wallpapers"
 CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/sakura"
-STATE="${CACHE}/wallpaper"
+STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/sakura"
+STATE="${STATE_DIR}/wallpaper"
 FALLBACK="${HOME}/.config/sakura/fallback"
 GREETER_DIR="/var/lib/sakura-greeter"
-mkdir -p "${CACHE}"
+mkdir -p "${CACHE}" "${STATE_DIR}"
+# Older installs kept the current wallpaper path in ~/.cache, which a cache
+# clean (or a tmpfs cache) would forget. Move it once into XDG state.
+if [[ ! -s "${STATE}" && -s "${CACHE}/wallpaper" ]]; then
+  cp -f "${CACHE}/wallpaper" "${STATE}"
+fi
 
 log() { printf 'sakura-theme: %s\n' "$*" >&2; }
 
@@ -65,7 +71,12 @@ import glob, json, os, sys
 tpl, out = sys.argv[1], sys.argv[2]
 c = json.load(open(tpl))
 c.pop("_comment", None)
-bl = sorted(os.path.basename(p) for p in glob.glob("/sys/class/backlight/*"))
+bl_all = sorted(os.path.basename(p) for p in glob.glob("/sys/class/backlight/*"))
+amd = [n for n in bl_all if n.startswith("amdgpu_bl")]
+if amd:
+    bl = [sorted(amd, key=lambda n: int("".join(ch for ch in n if ch.isdigit()) or "0"))[-1]]
+else:
+    bl = [n for n in bl_all if "nvidia" not in n.lower()] or bl_all
 kbd = sorted(os.path.basename(p) for p in glob.glob("/sys/class/leds/*kbd_backlight*"))
 has_ec = os.path.isdir(os.environ.get("MSI_EC_ROOT", "/sys/devices/platform/msi-ec"))
 wc, widgets = c["widget-config"], c["widgets"]

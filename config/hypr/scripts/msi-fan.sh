@@ -41,8 +41,16 @@ set_profile() {
   esac
   printf '%s' "${shift}" > "${EC}/shift_mode"
   printf '%s' "${fan}" > "${EC}/fan_mode"
-  if command -v powerprofilesctl >/dev/null; then powerprofilesctl set "${ppd}" 2>/dev/null || true; fi
-  notify-send -a fan -h string:x-canonical-private-synchronous:fan "Fan profile" "$1  (EC: ${shift} / ${fan})" -t 1500 || true
+  if [[ "${SAKURA_FAN_NO_PPD:-0}" != 1 ]] && command -v powerprofilesctl >/dev/null; then
+    powerprofilesctl set "${ppd}" 2>/dev/null || true
+  fi
+  if [[ "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
+    notify-send -a fan -h string:x-canonical-private-synchronous:fan "Fan profile" "$1  (EC: ${shift} / ${fan})" -t 1500 || true
+  fi
+  local state="${HOME}/.config/hypr/scripts/sakura-state.sh"
+  if [[ -x "${state}" && "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
+    "${state}" note fan_profile "$1" || true
+  fi
   pkill -RTMIN+9 -x waybar 2>/dev/null || true
 }
 
@@ -54,7 +62,13 @@ boost() {
     if [[ "${now}" == on ]]; then want=off; else want=on; fi
   fi
   printf '%s' "${want}" > "${EC}/cooler_boost"
-  notify-send -a fan -h string:x-canonical-private-synchronous:fan "Cooler Boost" "${want}" -t 1500 || true
+  if [[ "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
+    notify-send -a fan -h string:x-canonical-private-synchronous:fan "Cooler Boost" "${want}" -t 1500 || true
+  fi
+  local state="${HOME}/.config/hypr/scripts/sakura-state.sh"
+  if [[ -x "${state}" && "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
+    "${state}" note cooler_boost "${want}" || true
+  fi
   pkill -RTMIN+9 -x waybar 2>/dev/null || true
 }
 

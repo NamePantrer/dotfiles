@@ -2,7 +2,7 @@
 # Installed by install.sh with: pacman -Syu --needed
 
 # Kernel, microcode, firmware
-linux linux-headers amd-ucode linux-firmware sof-firmware dkms
+linux linux-headers amd-ucode linux-firmware sof-firmware alsa-ucm-conf dkms
 
 # Graphics: Radeon 680M (renders the desktop) + RTX 4060 (PRIME offload, runtime D3)
 mesa vulkan-radeon vulkan-icd-loader libva-utils mesa-utils vulkan-tools
