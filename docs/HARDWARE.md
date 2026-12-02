@@ -209,6 +209,25 @@ WPA2/WPA3 personal still uses `nmcli device wifi connect` with the masked passwo
 Passwords are not written to the notification; a redacted error goes to
 `~/.cache/sakura/wifi.log`.
 
+## Control centre sliders and the music tile
+
+The built-in swaync backlight widget writes the level and a file monitor immediately
+pushes the previous value back into the scale, so the knob jumps home and the panel
+flickers. The volume widget does the same when something calls `wpctl` or `amixer`
+on every PipeWire event. The sliders are now the generic slider widget: it writes
+on drag and reads only when the panel opens. `audio-route.sh` still fixes the ALC256
+mute switches once at login and when the card itself reloads. A volume-only event
+does not write the level back.
+
+The music tile stays visible when `autohide` is false. `playerctld` (pulled in by
+`playerctl`) registers a player with no track, so the note icon sat there with
+nothing playing. Autohide is on, and `playerctld` is blacklisted. A real player
+with metadata still shows.
+
+The fan tile cycles off (only if the EC lists it) / silent / auto / boost. Boost
+uses `fan-boost-spin.svg`. The power tile cycles saver / balanced / performance /
+max. max writes `shift_mode=turbo`.
+
 ## Notifications
 
 swaync is the daemon (it owns the notification bus). mako and dunst are removed by

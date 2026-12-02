@@ -79,12 +79,31 @@ else:
     bl = [n for n in bl_all if "nvidia" not in n.lower()] or bl_all
 kbd = sorted(os.path.basename(p) for p in glob.glob("/sys/class/leds/*kbd_backlight*"))
 has_ec = os.path.isdir(os.environ.get("MSI_EC_ROOT", "/sys/devices/platform/msi-ec"))
+screen = bl[0] if bl else ""
+keyboard = kbd[0] if kbd else ""
+
+def sub(o):
+    if isinstance(o, dict):
+        return {k: sub(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [sub(v) for v in o]
+    if isinstance(o, str):
+        return o.replace("@SCREEN_BL@", screen).replace("@KBD_LED@", keyboard)
+    return o
+
+c = sub(c)
 wc, widgets = c["widget-config"], c["widgets"]
-for key, found in (("backlight", bl), ("backlight#kbd", kbd)):
-    if found:
-        wc[key]["device"] = found[0]
-    else:
-        widgets.remove(key); wc.pop(key, None)
+# Built-in backlight widget monitors the sysfs file and writes the old value
+# back while the scale is still moving. slider#* only reads when the panel opens.
+drop = []
+if not screen:
+    drop.append("slider#backlight")
+if not keyboard:
+    drop.append("slider#kbd")
+if drop:
+    widgets[:] = [w for w in widgets if w not in drop]
+    for key in drop:
+        wc.pop(key, None)
 acts = []
 for a in wc["buttons-grid"]["actions"]:
     if a.pop("requires", None) == "msi-ec" and not has_ec:
@@ -93,6 +112,8 @@ for a in wc["buttons-grid"]["actions"]:
 wc["buttons-grid"]["actions"] = acts
 json.dump(c, open(out, "w"), indent=2, ensure_ascii=False)
 PY
+  # Tile icons follow the rendered button order. swaync may not be up yet.
+  "${HOME}/.config/hypr/scripts/qs-icons.sh" refresh || true
 }
 
 cmd_init() {

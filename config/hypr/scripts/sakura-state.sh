@@ -146,6 +146,7 @@ restore() {
   restore_fan
   restore_touchpad
   restore_dnd
+  "$(dirname "$0")/qs-icons.sh" refresh || true
 }
 
 dnd_toggle() {

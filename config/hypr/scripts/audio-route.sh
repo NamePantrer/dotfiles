@@ -79,11 +79,6 @@ sset_if() {  # card control on|off|cap|nocap
   amixer -c "${card}" sset "${ctrl}" "${mode}" >/dev/null 2>&1 || true
 }
 
-# Percentage of a playback control, or empty.
-pct_of() {
-  amixer -c "$1" sget "$2" 2>/dev/null | awk -F'[][]' '/%/ {gsub(/%/,"",$2); print $2; exit}'
-}
-
 jack_plugged() {
   local line
   line="$(amixer -c "$1" contents 2>/dev/null | awk '
@@ -93,18 +88,15 @@ jack_plugged() {
 }
 
 hw_apply() {  # $1 = card, $2 = 1 muted / 0 live
-  local card="$1" muted="$2" p
+  local card="$1" muted="$2"
   if [[ "${muted}" == 1 ]]; then
     sset_if "${card}" Master off
     sset_if "${card}" Speaker off
     sset_if "${card}" Headphone off
     return 0
   fi
-  # A switch at 0% stays silent after unmute. Only lift a hard zero.
-  p="$(pct_of "${card}" Master || true)"
-  if [[ "${p}" == 0 ]]; then amixer -c "${card}" sset Master 100% >/dev/null 2>&1 || true; fi
-  p="$(pct_of "${card}" Speaker || true)"
-  if [[ "${p}" == 0 ]]; then amixer -c "${card}" sset Speaker 80% >/dev/null 2>&1 || true; fi
+  # Switches only. Never write Master/Speaker volume here: PipeWire's
+  # sink volume is that ALSA element, and a rewrite snaps the slider back.
   sset_if "${card}" Master on
   # SAKURA_JACK=off forces the internal speakers when jack sense sticks "plugged".
   local plugged=0
@@ -133,18 +125,25 @@ capture_apply() {
   fi
 }
 
+led_write() {  # sysfs path, 0|1. Class is leds so this cannot hit amdgpu_bl1.
+  local path="$1" v="$2" cur="" name
+  [[ -e "${path}/brightness" ]] || return 0
+  cur="$(tr -d '[:space:]' < "${path}/brightness" 2>/dev/null || true)"
+  [[ "${cur}" == "${v}" ]] && return 0
+  if [[ -w "${path}/brightness" ]]; then
+    printf '%s\n' "${v}" > "${path}/brightness" || true
+    return 0
+  fi
+  name="$(basename "${path}")"
+  brightnessctl -q -c leds -d "${name}" set "${v}" >/dev/null 2>&1 || true
+}
+
 leds() {
-  local sinkmic=0 sourcemic=0 p v
+  local sinkmic=0 sourcemic=0
   wp_muted @DEFAULT_AUDIO_SINK@ && sinkmic=1
   wp_muted @DEFAULT_AUDIO_SOURCE@ && sourcemic=1
-  for p in /sys/class/leds/platform::mute /sys/class/leds/platform::micmute; do
-    [[ "${p}" == *micmute ]] && v="${sourcemic}" || v="${sinkmic}"
-    if [[ -w "${p}/brightness" ]]; then
-      printf '%s\n' "${v}" > "${p}/brightness" || true
-    else
-      brightnessctl -q -d "$(basename "${p}")" set "${v}" >/dev/null 2>&1 || true
-    fi
-  done
+  led_write /sys/class/leds/platform::mute "${sinkmic}"
+  led_write /sys/class/leds/platform::micmute "${sourcemic}"
 }
 
 prefer_speakers() {
@@ -159,16 +158,36 @@ prefer_speakers() {
 }
 
 apply_intent() {
-  local card="$1" intent
+  local card="$1" intent cur=0
   intent="$(intent_get)"
-  if [[ "${intent}" == 1 ]]; then
-    wpctl set-mute @DEFAULT_AUDIO_SINK@ 1 >/dev/null 2>&1 || true
-  else
-    wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 >/dev/null 2>&1 || true
+  wp_muted @DEFAULT_AUDIO_SINK@ && cur=1
+  if [[ "${cur}" != "${intent}" ]]; then
+    if [[ "${intent}" == 1 ]]; then
+      wpctl set-mute @DEFAULT_AUDIO_SINK@ 1 >/dev/null 2>&1 || true
+    else
+      wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 >/dev/null 2>&1 || true
+    fi
   fi
   hw_apply "${card}" "${intent}"
   capture_apply "${card}"
   leds
+}
+
+volume_percent() {
+  local vol
+  vol="$(wp_volume || true)"
+  [[ -n "${vol}" ]] || { printf '0\n'; return 0; }
+  awk -v v="${vol}" 'BEGIN{printf "%d\n", (v+0)*100}'
+}
+
+# Slider setter. Unmute once if needed, then set the level. No ALSA rewrite.
+volume_set() {
+  local pct="${1:-0}"
+  intent_set 0
+  if wp_muted @DEFAULT_AUDIO_SINK@; then
+    wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 >/dev/null 2>&1 || true
+  fi
+  wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ "${pct}%" >/dev/null 2>&1 || true
 }
 
 migrate() {
@@ -207,39 +226,33 @@ cmd_sync() {
   leds
 }
 
-# Adopt a PipeWire mute the user made (slider, pavucontrol). A card event that
-# mutes the sink while the saved intent is "live" is the UCM HiFi sequence
-# turning Speaker off again: put the intent back, do not store the bug.
+# volume-only: do not write. A sink event whose mute already matches the saved
+# intent is the slider (or a key) changing the level. Rewriting ALSA or calling
+# wpctl here restores the previous route and the slider snaps back.
 follow_user() {
-  local card="$1" since="$2" ev="$3" now intent wp="0" vol
-  now="$(date +%s)"
+  local card="$1" ev="$2" intent wp="0"
   wp_muted @DEFAULT_AUDIO_SINK@ && wp="1"
   intent="$(intent_get)"
-  vol="$(wp_volume || true)"
-  if [[ "${intent}" == 1 && -n "${vol}" && -n "${LAST_VOL}" ]] && awk -v a="${vol}" -v b="${LAST_VOL}" 'BEGIN{exit !(a > b+0.01)}'; then
-    intent_set 0
+  # volume-only: do not write. Mute already matches and this is not a card reload.
+  if [[ "${wp}" == "${intent}" && "${ev}" != *card* ]]; then
+    return 0
+  fi
+  if [[ "${ev}" == *card* && "${wp}" == 1 && "${intent}" == 0 ]]; then
     apply_intent "${card}"
-  elif [[ "${ev}" == *card* && "${wp}" == 1 && "${intent}" == 0 ]]; then
-    apply_intent "${card}"
-  elif (( now - since < SETTLE )) && [[ "${wp}" != "${intent}" ]]; then
+  elif [[ "${wp}" != "${intent}" && "${ev}" == *card* ]]; then
     apply_intent "${card}"
   elif [[ "${wp}" != "${intent}" ]]; then
     intent_set "${wp}"
     hw_apply "${card}" "${wp}"
     leds
-  else
-    hw_apply "${card}" "${intent}"
-    capture_apply "${card}"
-    leds
   fi
-  LAST_VOL="${vol}"
 }
 
 cmd_watch() {
   mkdir -p "${RUNTIME}" "${STATE_DIR}"
   exec 9>"${RUNTIME}/audio-route.lock"
   flock -n 9 || exit 0
-  local card="" since
+  local card=""
   for _ in $(seq 40); do
     card="$(analog_card || true)"
     if [[ -n "${card}" ]] && have_sink; then break; fi
@@ -250,9 +263,6 @@ cmd_watch() {
   prefer_speakers
   migrate
   apply_intent "${card}"
-  SETTLE=4
-  since="$(date +%s)"
-  LAST_VOL="$(wp_volume || true)"
   command -v pactl >/dev/null 2>&1 || exit 0
   local fifo ev=""
   fifo="${RUNTIME}/audio-sub"
@@ -266,12 +276,12 @@ cmd_watch() {
     ev=""
     if IFS= read -r -t 3 -u 8 ev; then
       case "${ev}" in
-        *sink*|*source*|*server*|*card*) follow_user "${card}" "${since}" "${ev}" ;;
+        *sink*|*source*|*server*|*card*) follow_user "${card}" "${ev}" ;;
       esac
     else
       rc=$?
       if (( rc > 128 )); then
-        follow_user "${card}" "${since}" tick
+        : # volume-only timer tick: do not write switches, volume, or backlight
       else
         # pactl subscribe closed the fifo. Restart it; don't spin.
         kill "${subpid}" 2>/dev/null || true
@@ -283,13 +293,13 @@ cmd_watch() {
   done
 }
 
-SETTLE=4
-LAST_VOL=""
 case "${1:-watch}" in
-  watch)      cmd_watch ;;
-  toggle)     cmd_toggle ;;
-  set-muted)  cmd_set "${2:?0 or 1}" ;;
-  leds)       leds ;;
-  sync)       cmd_sync ;;
+  watch)          cmd_watch ;;
+  toggle)         cmd_toggle ;;
+  set-muted)      cmd_set "${2:?0 or 1}" ;;
+  leds)           leds ;;
+  sync)           cmd_sync ;;
+  volume-percent) volume_percent ;;
+  volume-set)     volume_set "${2:?percent}" ;;
   *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Cycle power-profiles-daemon: power-saver -> balanced -> performance
+# Cycle the power tile: saver -> balanced -> performance -> max.
+# max is msi-ec shift_mode=turbo (see qs-icons.sh).
 set -euo pipefail
-command -v powerprofilesctl >/dev/null || exit 0
-case "$(powerprofilesctl get)" in
-  power-saver) next=balanced ;;
-  balanced)    next=performance ;;
-  *)           next=power-saver ;;
-esac
-powerprofilesctl set "${next}" && notify-send -a power "Power profile" "${next}" -t 1500
+exec "$(dirname "$0")/qs-icons.sh" power-cycle

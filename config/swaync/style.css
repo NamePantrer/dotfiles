@@ -1,6 +1,8 @@
 /* Sakura v2 notification + control centre (swaync).
-   Colours: colors.css from matugen (follows the wallpaper). Flat, no glow. */
+   Colours: colors.css from matugen (follows the wallpaper). Flat, no glow.
+   qs-state.css is rewritten by qs-icons.sh (fan / power tile art). */
 @import "colors.css";
+@import "qs-state.css";
 
 * {
     font-family: "Inter", "JetBrainsMono Nerd Font Propo", sans-serif;
@@ -85,13 +87,17 @@
 }
 
 /* sliders: thick rounded track, primary fill, small knob */
-.widget-volume, .widget-backlight {
+.widget-volume, .widget-backlight, .widget-slider {
     background: @surface_container_high;
     border-radius: 16px;
     padding: 6px 12px;
     margin: 4px 0;
 }
-.widget-volume > box > label, .widget-backlight > label { color: @primary; font-size: 18px; min-width: 28px; }
+.widget-volume > box > label, .widget-backlight > label, .widget-slider > label {
+    color: @primary;
+    font-size: 18px;
+    min-width: 28px;
+}
 scale trough, scale trough highlight, scale slider {
     border: none;
     box-shadow: none;
@@ -151,7 +157,7 @@ scale slider {
 
 /* Icons: Material Symbols ligatures (same thin family as the bar) */
 .widget-buttons-grid > flowbox > flowboxchild > button label,
-.widget-volume > box > label, .widget-backlight > label {
+.widget-volume > box > label, .widget-backlight > label, .widget-slider > label {
     font-family: "Material Symbols Rounded";
     font-weight: 300;
     font-size: 20px;

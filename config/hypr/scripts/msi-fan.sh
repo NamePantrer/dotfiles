@@ -48,8 +48,13 @@ set_profile() {
     notify-send -a fan -h string:x-canonical-private-synchronous:fan "Fan profile" "$1  (EC: ${shift} / ${fan})" -t 1500 || true
   fi
   local state="${HOME}/.config/hypr/scripts/sakura-state.sh"
+  local icons
+  icons="$(dirname "$0")/qs-icons.sh"
   if [[ -x "${state}" && "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
     "${state}" note fan_profile "$1" || true
+  fi
+  if [[ -x "${icons}" && "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
+    "${icons}" refresh || true
   fi
   pkill -RTMIN+9 -x waybar 2>/dev/null || true
 }
@@ -66,8 +71,13 @@ boost() {
     notify-send -a fan -h string:x-canonical-private-synchronous:fan "Cooler Boost" "${want}" -t 1500 || true
   fi
   local state="${HOME}/.config/hypr/scripts/sakura-state.sh"
+  local icons
+  icons="$(dirname "$0")/qs-icons.sh"
   if [[ -x "${state}" && "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
     "${state}" note cooler_boost "${want}" || true
+  fi
+  if [[ -x "${icons}" && "${SAKURA_FAN_QUIET:-0}" != 1 ]]; then
+    "${icons}" refresh || true
   fi
   pkill -RTMIN+9 -x waybar 2>/dev/null || true
 }

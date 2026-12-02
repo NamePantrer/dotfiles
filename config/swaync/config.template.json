@@ -34,9 +34,9 @@
   "widgets": [
     "title",
     "buttons-grid",
-    "volume",
-    "backlight",
-    "backlight#kbd",
+    "slider#volume",
+    "slider#backlight",
+    "slider#kbd",
     "mpris",
     "dnd",
     "notifications"
@@ -52,17 +52,31 @@
     },
     "mpris": {
       "image-size": 72,
-      "image-radius": 12
+      "image-radius": 12,
+      "autohide": true,
+      "show-album-art": "when-available",
+      "blacklist": ["playerctld", "org.mpris.MediaPlayer2.playerctld"]
     },
-    "volume": {
+    "slider#volume": {
       "label": "volume_up",
-      "show-per-app": false
+      "min": 0,
+      "max": 100,
+      "cmd_setter": "~/.config/hypr/scripts/audio-route.sh volume-set $value",
+      "cmd_getter": "~/.config/hypr/scripts/audio-route.sh volume-percent"
     },
-    "backlight": {
+    "slider#backlight": {
       "label": "light_mode",
-      "device": "@SCREEN_BL@",
-      "subsystem": "backlight",
-      "min": 5
+      "min": 5,
+      "max": 100,
+      "cmd_setter": "brightnessctl -q -c backlight -d '@SCREEN_BL@' set $value%",
+      "cmd_getter": "brightnessctl -m -c backlight -d '@SCREEN_BL@' | awk -F, '{gsub(/%/,\"\",$4); print $4; exit}'"
+    },
+    "slider#kbd": {
+      "label": "keyboard",
+      "min": 0,
+      "max": 100,
+      "cmd_setter": "brightnessctl -q -c leds -d '@KBD_LED@' set $value%",
+      "cmd_getter": "brightnessctl -m -c leds -d '@KBD_LED@' | awk -F, '{gsub(/%/,\"\",$4); print $4; exit}'"
     },
     "buttons-grid": {
       "actions": [
@@ -96,21 +110,13 @@
           "update-command": "~/.config/hypr/scripts/fn-actions.sh webcam-state"
         },
         {
-          "label": "mode_fan",
-          "command": "~/.config/hypr/scripts/msi-fan.sh cycle",
+          "label": "qs-fan",
+          "command": "~/.config/hypr/scripts/qs-icons.sh fan-cycle",
           "requires": "msi-ec"
         },
         {
-          "label": "cyclone",
-          "type": "toggle",
-          "active": false,
-          "requires": "msi-ec",
-          "command": "~/.config/hypr/scripts/qs-toggle.sh boost",
-          "update-command": "~/.config/hypr/scripts/qs-toggle.sh boost state"
-        },
-        {
-          "label": "speed",
-          "command": "~/.config/hypr/scripts/powerprofile.sh"
+          "label": "qs-power",
+          "command": "~/.config/hypr/scripts/qs-icons.sh power-cycle"
         },
         {
           "label": "wallpaper",
@@ -121,12 +127,6 @@
           "command": "loginctl lock-session"
         }
       ]
-    },
-    "backlight#kbd": {
-      "label": "keyboard",
-      "device": "@KBD_LED@",
-      "subsystem": "leds",
-      "min": 0
     }
   },
   "_comment": "Template: sakura-theme init renders config.json from this file (fills the backlight / keyboard LED names, drops widgets for hardware that is missing)."

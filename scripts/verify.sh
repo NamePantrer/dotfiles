@@ -293,6 +293,93 @@ check "swaync critical notifications time out and a clear-all tracker is wired" 
 check "wifi password is a Gtk entry, enterprise asks for identity" \
   "grep -q wifi-ask.py config/hypr/scripts/wifi-menu.sh && grep -q set_visibility config/hypr/scripts/wifi-ask.py && grep -q 802-1x.identity config/hypr/scripts/wifi-menu.sh"
 
+section "swaync widgets: sliders, mpris, quick-settings icons"
+python3 - <<'PY' || FAIL=1
+import json, os, re, sys
+bad = 0
+root = "."
+tpl = json.load(open("config/swaync/config.template.json"))
+widgets = tpl["widgets"]
+wc = tpl["widget-config"]
+# The built-in backlight widget writes via logind and a file monitor pushes the
+# previous value back into the scale while it is still being dragged.
+banned = [w for w in widgets if w == "backlight" or w.startswith("backlight#") or w == "volume"]
+if banned:
+    print(f"  FAIL  built-in volume/backlight widgets fight the drag: {banned}")
+    bad = 1
+for key in ("slider#volume", "slider#backlight", "slider#kbd"):
+    if key not in widgets or key not in wc:
+        print(f"  FAIL  missing {key}")
+        bad = 1
+mpris = wc.get("mpris", {})
+if mpris.get("autohide") is not True:
+    print("  FAIL  mpris autohide is not true (empty player stays on screen)")
+    bad = 1
+bl = " ".join(mpris.get("blacklist") or [])
+if "playerctld" not in bl:
+    print("  FAIL  mpris blacklist does not name playerctld")
+    bad = 1
+light = wc.get("slider#backlight", {})
+kbd = wc.get("slider#kbd", {})
+for name, spec, klass in (
+    ("slider#backlight", light, "backlight"),
+    ("slider#kbd", kbd, "leds"),
+):
+    setter = spec.get("cmd_setter", "")
+    if f"-c {klass}" not in setter or "set $value%" not in setter:
+        print(f"  FAIL  {name} setter must use brightnessctl -c {klass} and a percent")
+        bad = 1
+    if "-d '@" not in setter and "-d \"@" not in setter:
+        print(f"  FAIL  {name} setter does not pin -d to one device")
+        bad = 1
+vol = wc.get("slider#volume", {}).get("cmd_setter", "")
+if "volume-set" not in vol:
+    print("  FAIL  volume slider does not use audio-route.sh volume-set")
+    bad = 1
+# Every script path named by a widget command must exist.
+blob = json.dumps(wc)
+missing = []
+for rel in sorted(set(re.findall(r"~/\.config/hypr/scripts/[\w.-]+\.sh", blob))):
+    path = rel.replace("~/.config/", "config/")
+    if not os.path.isfile(path):
+        missing.append(path)
+if missing:
+    print(f"  FAIL  swaync commands missing scripts: {missing}")
+    bad = 1
+icons = [
+    "fan-off.svg", "fan-silent.svg", "fan-auto.svg", "fan-boost.svg", "fan-boost-spin.svg",
+    "perf-saver.svg", "perf-balanced.svg", "perf-performance.svg", "perf-max.svg",
+]
+for name in icons:
+    if not os.path.isfile(f"config/swaync/icons/{name}"):
+        print(f"  FAIL  missing icon {name}")
+        bad = 1
+labels = [a.get("label") for a in wc["buttons-grid"]["actions"]]
+if "qs-fan" not in labels or "qs-power" not in labels:
+    print(f"  FAIL  fan/power tiles missing from buttons: {labels}")
+    bad = 1
+route = open("config/hypr/scripts/audio-route.sh").read()
+if "volume-only: do not write" not in route:
+    print("  FAIL  audio-route.sh lost the volume-only guard")
+    bad = 1
+if re.search(r"sset (Master|Speaker) [0-9]", route):
+    print("  FAIL  audio-route.sh still forces an ALSA playback volume")
+    bad = 1
+qs = open("config/hypr/scripts/qs-icons.sh").read()
+if "shift_mode turbo" not in qs and "shift_mode" not in qs:
+    print("  FAIL  power max does not write shift_mode")
+    bad = 1
+if "fan-boost-spin.svg" not in qs:
+    print("  FAIL  boost tile does not use fan-boost-spin.svg")
+    bad = 1
+if "ec_write shift_mode turbo" not in qs:
+    print("  FAIL  max does not set shift_mode=turbo")
+    bad = 1
+if bad:
+    sys.exit(1)
+print("  PASS  swaync sliders, mpris autohide, fan/power icons, audio-route does not rewrite volume")
+PY
+
 section "Sakura Monitor wiring"
 sess=config/kitty/monitor.session
 for t in Resources GPUs Hardware; do
