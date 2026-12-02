@@ -33,64 +33,54 @@ PALETTE = os.path.join(HOME, ".config", "sakura", "palette.json")
 # gone and a hovered one still has a hard stop. Critical is not infinite.
 LIMITS = {"low": 8, "normal": 10, "critical": 14}
 MAX_VISIBLE = 4
-# Real popups are about 72 px, plus a small gap. Used only when hyprctl
-# cannot see the swaync notification layer.
-POPUP_H = 72
-POPUP_GAP = 8
-STEP = POPUP_H + POPUP_GAP
-BASE = 52
-PILL_GAP = 8
+# A card is about 72 px plus an 8 px gap. The swaync notification layer is
+# the whole output below the bar (hundreds of pixels tall), so its height
+# is not the stack. Place the pill at BASE + n*STEP and keep it on screen.
+STEP = 80
+PILL_H = 40
+# swaync anchors the notification window to the top of the output with no
+# margin of its own. The bar's exclusive zone is the top inset the cards
+# actually start under (waybar margin-top + height = 44 on this panel).
+BASE_FALLBACK = 44
 
 FALLBACK = {"primary": "#f7b1de", "on_primary": "#4f1e42", "surface": "#181215", "on_surface": "#eddfe4"}
 
 
-def layer_surfaces(data):
-    if not isinstance(data, dict):
-        return
-    for monitor in data.values():
-        if not isinstance(monitor, dict):
-            continue
-        levels = monitor.get("levels", monitor)
-        if not isinstance(levels, dict):
-            continue
-        for surfaces in levels.values():
-            if isinstance(surfaces, dict):
-                surfaces = [surfaces]
-            if not isinstance(surfaces, list):
+def load_jsonc(path):
+    lines = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.lstrip().startswith("//"):
                 continue
-            for surface in surfaces:
-                if isinstance(surface, dict):
-                    yield surface
+            lines.append(line)
+    return json.loads("".join(lines))
 
 
-def notification_bottom():
-    """Bottom of the swaync popup stack, in pixels from the top of the output.
-
-    None when hyprctl cannot see that layer. The Clear-all pill is a separate
-    surface (namespace sakura-clear) and is not included.
-    """
+def stack_origin():
+    """Top of the first popup, in pixels. Read from the bar config, which is
+    the inset swaync's top-anchored window is pushed down by."""
+    path = os.path.join(HOME, ".config/waybar/config.jsonc")
     try:
-        out = subprocess.run(
-            ["hyprctl", "layers", "-j"],
-            check=False, capture_output=True, text=True, timeout=1,
-        )
-        data = json.loads(out.stdout or "")
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return None
-    bottoms = []
-    for surface in layer_surfaces(data):
-        ns = str(surface.get("namespace") or "")
-        if ns != "swaync-notification-window" and not ns.startswith("swaync-notification"):
-            continue
-        try:
-            y = int(surface.get("y", 0))
-            h = int(surface.get("h", 0))
-        except (TypeError, ValueError):
-            continue
-        if h < 50:
-            continue
-        bottoms.append(y + h)
-    return max(bottoms) if bottoms else None
+        cfg = load_jsonc(path)
+        return int(cfg.get("margin-top", 0)) + int(cfg.get("height", 0))
+    except (OSError, ValueError, TypeError):
+        return BASE_FALLBACK
+
+
+def screen_height():
+    screen = Gdk.Screen.get_default()
+    if screen is None:
+        return 1080
+    return max(1, int(screen.get_height()))
+
+
+def pill_top(count):
+    n = max(0, min(int(count), MAX_VISIBLE))
+    top = stack_origin() + n * STEP
+    limit = screen_height() - PILL_H - 4
+    if limit < 0:
+        limit = 0
+    return max(0, min(top, limit))
 
 
 def palette():
@@ -137,7 +127,7 @@ class Guard:
             GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.TOP, True)
             GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.RIGHT, True)
             GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.RIGHT, 14)
-            GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.TOP, BASE)
+            GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.TOP, stack_origin())
             GtkLayerShell.set_exclusive_zone(self.win, 0)
             GtkLayerShell.set_keyboard_mode(self.win, GtkLayerShell.KeyboardMode.NONE)
         self.win.set_decorated(False)
@@ -162,13 +152,17 @@ class Guard:
         )
 
     def live_count(self):
+        # swaync-client -c prints the notification count. -n is not a flag.
         try:
             out = subprocess.run(
-                ["swaync-client", "-n"], check=False, capture_output=True, text=True, timeout=1,
+                ["swaync-client", "-c"], check=False, capture_output=True, text=True, timeout=1,
             )
-            return max(0, int((out.stdout or "0").strip() or 0))
+            nums = [int(part) for part in (out.stdout or "").split() if part.isdigit()]
+            if nums:
+                return max(0, nums[-1])
         except (OSError, subprocess.SubprocessError, ValueError):
-            return len(self.open)
+            pass
+        return len(self.open)
 
     def place(self):
         n = self.live_count()
@@ -176,12 +170,7 @@ class Guard:
             self.open.clear()
         n = min(n, MAX_VISIBLE)
         if HAS_LAYER and self.win is not None:
-            bottom = notification_bottom() if n else None
-            if bottom is None:
-                top = BASE + n * STEP
-            else:
-                top = bottom + PILL_GAP
-            GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.TOP, top)
+            GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.TOP, pill_top(n))
         if n > 0:
             self.win.show_all()
         else:

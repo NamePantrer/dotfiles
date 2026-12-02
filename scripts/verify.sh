@@ -384,6 +384,8 @@ check "hypridle uses the laptop idle timeouts (30 min dim, 31 min lock, 31.5 min
   "grep -q 'timeout = 1800' config/hypr/hypridle.conf && grep -q 'timeout = 1860' config/hypr/hypridle.conf && grep -q 'timeout = 1890' config/hypr/hypridle.conf && grep -q 'timeout = 3600' config/hypr/hypridle.conf"
 check "swaync critical notifications time out and a clear-all tracker is wired" \
   "grep -q '\"timeout-critical\": 10' config/swaync/config.template.json && grep -q sakura-notify-track.sh config/swaync/config.template.json"
+check "Clear-all pill uses swaync-client -c and a clamped 80px step, not the notification layer height" \
+  "ng=config/hypr/scripts/notify-guard.py; grep -q 'swaync-client\", \"-c\"' \"\$ng\" && ! grep -q 'swaync-client\", \"-n\"' \"\$ng\" && grep -q '^STEP = 80$' \"\$ng\" && ! grep -q hyprctl \"\$ng\""
 check "wifi password is a Gtk entry, enterprise asks for identity" \
   "grep -q wifi-ask.py config/hypr/scripts/wifi-menu.sh && grep -q set_visibility config/hypr/scripts/wifi-ask.py && grep -q 802-1x.identity config/hypr/scripts/wifi-menu.sh"
 
