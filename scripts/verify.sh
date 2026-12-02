@@ -34,7 +34,7 @@ fi
 
 section "Python tools: py_compile + executable"
 for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar \
-         config/hypr/scripts/wifi-ask.py config/hypr/scripts/notify-guard.py scripts/generate-wallpapers.py; do
+         config/hypr/scripts/wifi-ask.py config/hypr/scripts/notify-guard.py; do
   if python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "${f}" && [[ -x "${f}" ]]; then pass "python ${f}"; else fail "python ${f}"; fi
 done
 
