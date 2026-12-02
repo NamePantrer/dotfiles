@@ -1,0 +1,11 @@
+Sakura wallpapers
+=================
+
+01-sakura-torii.png through 24-comet-roof.png
+  Original pixel art made for this repository. No third-party image was
+  copied. 01-06 were snapped to the 4x4 pixel grid with scripts/pixelize.py.
+  07-24 were generated as pixel art for this repo on the same grid
+  (480x270, 48 colours, scaled 4x with nearest neighbour).
+  Redistribution is allowed as part of this dotfiles repository.
+
+The scene list and how the switcher uses them: docs/WALLPAPERS.md.

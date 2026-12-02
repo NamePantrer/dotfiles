@@ -8,6 +8,7 @@ config/sakura/palette.json
 config/waybar/colors.css
 config/swaync/colors.css
 config/swaync/config.json
+config/swaync/qs-state.css
 config/swayosd/colors.css
 config/rofi/colors.rasi
 config/kitty/colors.conf

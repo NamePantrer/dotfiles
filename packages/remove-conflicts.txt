@@ -7,3 +7,5 @@ gnu-netcat          # openbsd-netcat
 nvidia-open-dkms    # nvidia-open (stock linux kernel -> prebuilt module)
 tlp                 # power-profiles-daemon
 tlp-rdw             # depends on tlp
+mako                # swaync is the only notification daemon
+dunst               # swaync is the only notification daemon

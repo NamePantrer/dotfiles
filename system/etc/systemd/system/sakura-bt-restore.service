@@ -1,0 +1,11 @@
+[Unit]
+Description=Restore Bluetooth power from the saved rfkill state
+After=bluetooth.service systemd-rfkill.service
+Before=greetd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sakura-bt-restore
+
+[Install]
+WantedBy=bluetooth.target multi-user.target

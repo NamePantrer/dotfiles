@@ -12,7 +12,7 @@ fan="${HOME}/.config/hypr/scripts/msi-fan.sh"
 state() {
   case "${what}" in
     wifi)  [[ "$(nmcli radio wifi 2>/dev/null)" == enabled ]] ;;
-    bt)    bluetoothctl show 2>/dev/null | grep -q "Powered: yes" ;;
+    bt)    [[ "$("${HOME}/.config/hypr/scripts/bt-radio.sh" state 2>/dev/null)" == true ]] ;;
     mic)   wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | grep -q MUTED ;;
     boost) [[ "$("${fan}" boost-state 2>/dev/null)" == true ]] ;;
     *) return 1 ;;
@@ -26,8 +26,11 @@ fi
 
 case "${what}" in
   wifi)  if [[ "${on}" == true ]]; then nmcli radio wifi on; else nmcli radio wifi off; fi ;;
-  bt)    if [[ "${on}" == true ]]; then bluetoothctl power on; else bluetoothctl power off; fi ;;
-  mic)   if [[ "${on}" == true ]]; then wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1; else wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0; fi ;;
+  bt)    if [[ "${on}" == true ]]; then "${HOME}/.config/hypr/scripts/bt-radio.sh" on; else "${HOME}/.config/hypr/scripts/bt-radio.sh" off; fi ;;
+  mic)
+    if [[ "${on}" == true ]]; then wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1; else wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0; fi
+    "${HOME}/.config/hypr/scripts/audio-route.sh" leds || true
+    ;;
   boost) if [[ "${on}" == true ]]; then "${fan}" boost on; else "${fan}" boost off; fi ;;
   *) echo "unknown toggle: ${what}" >&2; exit 1 ;;
 esac >/dev/null 2>&1

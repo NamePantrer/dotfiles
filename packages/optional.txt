@@ -1,0 +1,2 @@
+# Not required. A failure here does not stop install.sh.
+wev   # keysym viewer for the Fn-key checks in docs/HARDWARE.md

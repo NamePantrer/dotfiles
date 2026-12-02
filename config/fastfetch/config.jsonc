@@ -14,7 +14,10 @@
     { "type": "title", "format": "TBOPOlllOK  {#2}{user-name}@{host-name}" },
     { "type": "custom", "format": "" },
     { "type": "command", "key": "󰍛 ram", "text": "awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{printf \"%.1f GiB free of %.1f GiB\", a/1048576, t/1048576}' /proc/meminfo" },
-    { "type": "command", "key": "󰋊 disk", "text": "df -h --output=avail,size / | awk 'NR==2{print $1\" free of \"$2}'" },
+    // Two partitions on this laptop: / and /home. If /home is not its own mount,
+    // df reports its target as /, and that line prints nothing.
+    { "type": "command", "key": "󰋊 root", "text": "df -h --output=avail,size / | awk 'NR==2{print $1\" free of \"$2}'" },
+    { "type": "command", "key": "󰋊 home", "text": "df -h --output=avail,size,target /home | awk 'NR==2 && $3!=\"/\"{print $1\" free of \"$2}'" },
     { "type": "cpuusage", "key": "󰻠 cpu", "format": "{avg}" },
     { "type": "cpu", "key": "󰔏 temp", "format": "{temperature}", "temp": true },
     // AMD iGPU load from sysfs; never touches the sleeping RTX 4060

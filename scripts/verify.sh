@@ -19,7 +19,8 @@ section() { printf '\n== %s\n' "$*"; }
 section "Shell scripts: bash -n / sh -n + shellcheck"
 mapfile -t SCRIPTS < <(
   printf '%s\n' install.sh scripts/verify.sh scripts/make-fallback-palette.sh \
-    home/.local/bin/sakura-theme home/.local/bin/sakura-fetch system/usr/local/bin/sakura-greeter
+    home/.local/bin/sakura-theme home/.local/bin/sakura-fetch system/usr/local/bin/sakura-greeter \
+    system/usr/local/bin/sakura-bt-restore
   find config -name '*.sh' | sort
 )
 for s in "${SCRIPTS[@]}"; do
@@ -32,7 +33,8 @@ if command -v zsh >/dev/null 2>&1; then
 fi
 
 section "Python tools: py_compile + executable"
-for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar; do
+for f in home/.local/bin/sakura-clock home/.local/bin/sakura-sysinfo home/.local/bin/sakura-zones home/.local/bin/sakura-avatar \
+         config/hypr/scripts/wifi-ask.py config/hypr/scripts/notify-guard.py; do
   if python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "${f}" && [[ -x "${f}" ]]; then pass "python ${f}"; else fail "python ${f}"; fi
 done
 
@@ -148,6 +150,100 @@ if w.get("custom/fan", {}).get("exec", "").endswith("msi-fan.sh status") and "cu
 else: print("  FAIL  waybar: custom/fan module missing"); bad = 1
 sys.exit(bad)
 PY
+
+section "waybar: realtime signals cannot kill a starting bar"
+raw="$(grep -RInE 'pkill[[:space:]].*RTMIN|kill[[:space:]].*RTMIN|SIGRTMIN' \
+  --exclude=verify.sh --exclude=waybar-signal.sh \
+  install.sh config home system scripts || true)"
+if [[ -n "${raw}" ]]; then
+  fail "raw realtime signal outside waybar_signal"
+  printf '%s\n' "${raw}"
+else
+  pass "no script sends a raw realtime signal to waybar"
+fi
+if grep -q 'waybar_signal 9' config/hypr/scripts/msi-fan.sh \
+   && ! grep -q 'pkill' config/hypr/scripts/msi-fan.sh; then
+  pass "msi-fan refreshes the bar through waybar_signal"
+else
+  fail "msi-fan must call waybar_signal and must not pkill the bar"
+fi
+if grep -q '^Restart=on-failure$' config/systemd/user/sakura-waybar.service \
+   && grep -q 'waybar-run.sh' config/systemd/user/sakura-waybar.service \
+   && ! grep -E -q '^[^#]*waybar >/dev/null' config/hypr/scripts/autostart.sh; then
+  pass "waybar is a user service with Restart=on-failure, not a bare autostart"
+else
+  fail "waybar must be sakura-waybar.service (Restart=on-failure), started from autostart"
+fi
+# systemd ignores StartLimit* in [Service]; both keys belong in [Unit].
+unit_ok=0
+awk '
+  /^\[Unit\]/ { sec="unit"; next }
+  /^\[/ { sec="other"; next }
+  /^StartLimit(IntervalSec|Burst)=/ { if (sec=="unit") u++; else b++ }
+  END { exit !(u==2 && b==0) }
+' config/systemd/user/sakura-waybar.service && unit_ok=1
+if [[ "${unit_ok}" == 1 ]]; then
+  pass "waybar restart limit is in [Unit]"
+else
+  fail "StartLimitIntervalSec and StartLimitBurst must be in [Unit], not [Service]"
+fi
+python3 - <<'PY' || fail "waybar must start after the settings restore"
+from pathlib import Path
+lines = [ln for ln in Path("config/hypr/scripts/autostart.sh").read_text().splitlines()
+         if ln.strip() and not ln.strip().startswith("#")]
+restore = next(i for i, ln in enumerate(lines) if "sakura-state.sh" in ln and "restore" in ln)
+call = next(i for i, ln in enumerate(lines) if ln.strip() == "start_waybar")
+if restore > call:
+    raise SystemExit("restore runs after the bar")
+PY
+pass "settings restore runs before waybar"
+if WAYBAR_CONFIG=config/waybar/config.jsonc bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal_allowed 9'; then
+  pass "signal 9 belongs to a module that is on the bar"
+else
+  fail "custom/fan signal 9 is not on a visible module"
+fi
+if WAYBAR_CONFIG=config/waybar/config.jsonc bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal_allowed 3'; then
+  fail "an unconfigured waybar signal was allowed"
+else
+  pass "an unconfigured waybar signal is refused"
+fi
+orphan="$(mktemp)"
+printf '%s\n' '{"modules-left":["clock"],"clock":{},"custom/orphan":{"signal":4}}' > "${orphan}"
+if WAYBAR_CONFIG="${orphan}" bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal_allowed 4'; then
+  fail "a signal on a module that is not on the bar was allowed"
+else
+  pass "a signal whose module is not on the bar is refused"
+fi
+rm -f "${orphan}"
+# Linux comm is the executable name, not argv[0], so this is a real "waybar".
+wb="$(mktemp -d)"
+cp "$(command -v sleep)" "${wb}/waybar"
+"${wb}/waybar" 60 >/dev/null 2>&1 &
+young=$!
+disown "${young}" 2>/dev/null || true
+sleep 0.2
+WAYBAR_CONFIG=config/waybar/config.jsonc bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal 9' || true
+if kill -0 "${young}" 2>/dev/null; then
+  pass "a waybar younger than 5s is not signalled"
+else
+  fail "a young waybar was killed by the realtime signal"
+fi
+kill "${young}" 2>/dev/null || true
+wait "${young}" 2>/dev/null || true
+"${wb}/waybar" 60 >/dev/null 2>&1 &
+ready=$!
+disown "${ready}" 2>/dev/null || true
+sleep 0.2
+WAYBAR_CONFIG=config/waybar/config.jsonc WAYBAR_SIGNAL_MIN_AGE=0 \
+  bash -c 'source config/hypr/scripts/waybar-signal.sh; waybar_signal 9' || true
+if kill -0 "${ready}" 2>/dev/null; then
+  fail "a ready waybar was not signalled"
+  kill "${ready}" 2>/dev/null || true
+else
+  pass "a waybar past the age threshold receives the signal"
+fi
+wait "${ready}" 2>/dev/null || true
+rm -rf "${wb}"
 
 section "hyprlang configs vs wiki (hyprlock / hypridle)"
 for app in hyprlock hypridle; do
@@ -284,6 +380,204 @@ check "udev rule: wheel may switch fan modes without a password" "grep -q 'chgrp
 check "browsers run native Wayland (MOZ_ENABLE_WAYLAND + Chromium/Electron ozone flags)" \
   "grep -q MOZ_ENABLE_WAYLAND config/hypr/hyprland.lua && grep -q -- --ozone-platform-hint=auto config/chromium-flags.conf && grep -q chromium-flags.conf install.sh"
 check "no submaps in hyprland.lua (no resize mode that can swallow typing)" "! grep -q define_submap config/hypr/hyprland.lua"
+check "hypridle uses the laptop idle timeouts (30 min dim, 31 min lock, 31.5 min dpms, 60 min suspend)" \
+  "grep -q 'timeout = 1800' config/hypr/hypridle.conf && grep -q 'timeout = 1860' config/hypr/hypridle.conf && grep -q 'timeout = 1890' config/hypr/hypridle.conf && grep -q 'timeout = 3600' config/hypr/hypridle.conf"
+check "swaync critical notifications time out and a clear-all tracker is wired" \
+  "grep -q '\"timeout-critical\": 10' config/swaync/config.template.json && grep -q sakura-notify-track.sh config/swaync/config.template.json"
+check "Clear-all pill uses swaync-client -c and a clamped 80px step, not the notification layer height" \
+  "ng=config/hypr/scripts/notify-guard.py; grep -q 'swaync-client\", \"-c\"' \"\$ng\" && ! grep -q 'swaync-client\", \"-n\"' \"\$ng\" && grep -q '^STEP = 80$' \"\$ng\" && ! grep -q hyprctl \"\$ng\""
+check "wifi password is a Gtk entry, enterprise asks for identity" \
+  "grep -q wifi-ask.py config/hypr/scripts/wifi-menu.sh && grep -q set_visibility config/hypr/scripts/wifi-ask.py && grep -q 802-1x.identity config/hypr/scripts/wifi-menu.sh"
+
+section "swaync widgets: sliders, mpris, quick-settings icons"
+python3 - <<'PY' || FAIL=1
+import json, os, re, sys
+bad = 0
+root = "."
+tpl = json.load(open("config/swaync/config.template.json"))
+widgets = tpl["widgets"]
+wc = tpl["widget-config"]
+# The built-in backlight widget writes via logind and a file monitor pushes the
+# previous value back into the scale while it is still being dragged.
+banned = [w for w in widgets if w == "backlight" or w.startswith("backlight#") or w == "volume"]
+if banned:
+    print(f"  FAIL  built-in volume/backlight widgets fight the drag: {banned}")
+    bad = 1
+for key in ("slider#volume", "slider#backlight", "slider#kbd"):
+    if key not in widgets or key not in wc:
+        print(f"  FAIL  missing {key}")
+        bad = 1
+mpris = wc.get("mpris", {})
+if mpris.get("autohide") is not True:
+    print("  FAIL  mpris autohide is not true (empty player stays on screen)")
+    bad = 1
+bl = " ".join(mpris.get("blacklist") or [])
+if "playerctld" not in bl:
+    print("  FAIL  mpris blacklist does not name playerctld")
+    bad = 1
+# swaync 0.12.6 runs commands as /bin/sh -c "<cmd>" and drops every double quote.
+cmd_keys = {"command", "update-command", "cmd_getter", "cmd_setter", "exec"}
+quoted = []
+def walk_cmds(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in cmd_keys and isinstance(v, str) and '"' in v:
+                quoted.append(f"{k}: {v}")
+            else:
+                walk_cmds(v)
+    elif isinstance(o, list):
+        for v in o:
+            walk_cmds(v)
+walk_cmds(tpl)
+if quoted:
+    print("  FAIL  swaync command contains a double quote (swaync eats it):")
+    for line in quoted:
+        print(f"        {line}")
+    bad = 1
+for name, word in (
+    ("slider#volume", "qs-slider.sh set vol"),
+    ("slider#backlight", "qs-slider.sh set screen"),
+    ("slider#kbd", "qs-slider.sh set kbd"),
+):
+    setter = wc.get(name, {}).get("cmd_setter", "")
+    getter = wc.get(name, {}).get("cmd_getter", "")
+    if word not in setter or "qs-slider.sh get" not in getter:
+        print(f"  FAIL  {name} must get/set through qs-slider.sh")
+        bad = 1
+    spec = wc.get(name, {})
+    # swaync 0.12.6 leaves min_limit and max_limit at 0 when the keys are
+    # absent, then rejects every getter value above 0.
+    if spec.get("min_limit") != spec.get("min") or spec.get("max_limit") != 100:
+        print(f"  FAIL  {name} needs min_limit equal to min and max_limit 100")
+        bad = 1
+slider = open("config/hypr/scripts/qs-slider.sh").read()
+if "-c backlight" not in slider or "-c leds" not in slider:
+    print("  FAIL  qs-slider.sh must drive backlight and leds through brightnessctl")
+    bad = 1
+vol = wc.get("slider#volume", {}).get("cmd_setter", "")
+if "qs-slider.sh set vol" not in vol:
+    print("  FAIL  volume slider does not use qs-slider.sh set vol")
+    bad = 1
+# Every script path named by a widget command must exist.
+blob = json.dumps(wc)
+missing = []
+for rel in sorted(set(re.findall(r"~/\.config/hypr/scripts/[\w.-]+\.sh", blob))):
+    path = rel.replace("~/.config/", "config/")
+    if not os.path.isfile(path):
+        missing.append(path)
+if missing:
+    print(f"  FAIL  swaync commands missing scripts: {missing}")
+    bad = 1
+icons = [
+    "fan-off.svg", "fan-silent.svg", "fan-auto.svg", "fan-advanced.svg", "fan-boost.svg", "fan-boost-spin.svg",
+    "perf-saver.svg", "perf-balanced.svg", "perf-performance.svg", "perf-max.svg",
+]
+for name in icons:
+    if not os.path.isfile(f"config/swaync/icons/{name}"):
+        print(f"  FAIL  missing icon {name}")
+        bad = 1
+labels = [a.get("label") for a in wc["buttons-grid"]["actions"]]
+if "qs-fan" not in labels or "qs-power" not in labels:
+    print(f"  FAIL  fan/power tiles missing from buttons: {labels}")
+    bad = 1
+route = open("config/hypr/scripts/audio-route.sh").read()
+if "volume-only: do not write" not in route:
+    print("  FAIL  audio-route.sh lost the volume-only guard")
+    bad = 1
+if re.search(r"sset (Master|Speaker) [0-9]", route):
+    print("  FAIL  audio-route.sh still forces an ALSA playback volume")
+    bad = 1
+qs = open("config/hypr/scripts/qs-icons.sh").read()
+if "shift_mode turbo" not in qs and "shift_mode" not in qs:
+    print("  FAIL  power max does not write shift_mode")
+    bad = 1
+if "fan-boost-spin.svg" not in qs:
+    print("  FAIL  boost tile does not use fan-boost-spin.svg")
+    bad = 1
+if "fan-advanced.svg" not in qs:
+    print("  FAIL  advanced fan mode does not use its own icon")
+    bad = 1
+if "ec_write shift_mode turbo" not in qs:
+    print("  FAIL  max does not set shift_mode=turbo")
+    bad = 1
+fan_src = open("config/hypr/scripts/msi-fan.sh").read()
+if re.search(r"^\s*(printf|ec_write).*\bshift_mode\b", fan_src, re.M):
+    print("  FAIL  msi-fan.sh writes shift_mode (the power tile owns it)")
+    bad = 1
+if bad:
+    sys.exit(1)
+print("  PASS  swaync sliders, mpris autohide, fan/power icons, audio-route does not rewrite volume")
+PY
+
+section "Gtk GI versions and brightnessctl -m fields"
+python3 - <<'PY' || FAIL=1
+import ast, pathlib, sys
+bad = 0
+for path in pathlib.Path(".").rglob("*.py"):
+    if any(p in path.parts for p in (".git", "__pycache__")):
+        continue
+    src = path.read_text(encoding="utf-8", errors="replace")
+    if "gi.repository" not in src:
+        continue
+    try:
+        tree = ast.parse(src)
+    except SyntaxError as e:
+        print(f"  FAIL  {path}: {e}")
+        bad = 1
+        continue
+    required = set()
+    imported = set()
+    for node in tree.body:
+        if isinstance(node, ast.Try):
+            nodes = node.body + node.handlers + node.orelse + node.finalbody
+        else:
+            nodes = [node]
+        for n in nodes:
+            if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call):
+                fn = n.value.func
+                if isinstance(fn, ast.Attribute) and fn.attr == "require_version" and n.value.args:
+                    arg = n.value.args[0]
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        required.add(arg.value)
+            if isinstance(n, ast.ImportFrom) and n.module == "gi.repository":
+                for alias in n.names:
+                    imported.add(alias.name)
+    for ns in ("Gdk", "Gtk"):
+        if ns in imported and ns not in required:
+            print(f"  FAIL  {path} imports {ns} without gi.require_version")
+            bad = 1
+if bad:
+    sys.exit(1)
+print("  PASS  Gdk and Gtk imports name a GI version first")
+PY
+python3 - <<'PY' || FAIL=1
+from pathlib import Path
+bad = 0
+files = [
+    Path("config/hypr/scripts/fn-actions.sh"),
+    Path("config/hypr/scripts/kbd-backlight.sh"),
+    Path("config/hypr/scripts/qs-slider.sh"),
+]
+for path in files:
+    text = path.read_text()
+    if "$2 ~ /kbd_backlight/" in text:
+        print(f"  FAIL  {path} still matches brightnessctl field 2")
+        bad = 1
+    if "$1 ~ /kbd_backlight/" not in text:
+        print(f"  FAIL  {path} does not match brightnessctl field 1")
+        bad = 1
+if bad:
+    raise SystemExit(1)
+print("  PASS  brightnessctl -m device name is field 1")
+PY
+if grep -q 'flowboxchild > button:hover { background-color:' config/swaync/style.css \
+   && ! grep -q 'flowboxchild > button:hover { background:' config/swaync/style.css \
+   && grep -q ':hover' config/hypr/scripts/qs-icons.sh \
+   && grep -q 'config/swaync/qs-state.css' .gitignore; then
+  pass "fan/power hover keeps the icon, qs-state.css is generated"
+else
+  fail "tile hover still uses the background shorthand, or qs-state.css is tracked"
+fi
 
 section "Sakura Monitor wiring"
 sess=config/kitty/monitor.session

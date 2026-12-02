@@ -127,7 +127,8 @@ hl.env("VDPAU_DRIVER", "radeonsi")
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function()
-    -- wallpaper + palette first, then bar, notifications, OSD and the desktop clock
+    -- wallpaper + palette, notifications, settings restore, then the bar.
+    -- waybar starts last: a fan-profile signal while it is still starting kills it.
     hl.exec_cmd(scripts .. "/autostart.sh")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("systemctl --user start hyprpolkitagent.service")
@@ -340,7 +341,7 @@ hl.bind(mainMod .. " + F1",     hl.dsp.exec_cmd(scripts .. "/cheatsheet.sh"), { 
 
 -- Notifications + quick settings (swaync)
 hl.bind(mainMod .. " + N",         hl.dsp.exec_cmd("swaync-client -t -sw"), { description = "control centre (quick settings + notifications)" })
-hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("swaync-client -d -sw"), { description = "toggle do not disturb" })
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd(scripts .. "/sakura-state.sh dnd-toggle"), { description = "toggle do not disturb" })
 hl.bind(mainMod .. " + CTRL + N",  hl.dsp.exec_cmd("swaync-client -C -sw"), { description = "clear all notifications" })
 
 -- Wallpaper + palette (everything recolours from the picture)
@@ -348,12 +349,9 @@ hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("sakura-theme pick"), { descr
 hl.bind(mainMod .. " + ALT + W",   hl.dsp.exec_cmd("sakura-theme next"), { description = "next wallpaper" })
 
 -- MSI fans (msi-ec) and keyboard light
-hl.bind(mainMod .. " + ALT + F", hl.dsp.exec_cmd(scripts .. "/msi-fan.sh cycle"),        { description = "fan profile: silent / balanced / performance" })
+hl.bind(mainMod .. " + ALT + F", hl.dsp.exec_cmd(scripts .. "/msi-fan.sh cycle"),        { description = "fan mode: off / silent / auto / boost" })
 hl.bind(mainMod .. " + ALT + B", hl.dsp.exec_cmd(scripts .. "/msi-fan.sh boost toggle"), { description = "Cooler Boost on/off" })
 hl.bind(mainMod .. " + ALT + K", hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh toggle"), { description = "keyboard backlight on/off" })
-hl.bind("XF86KbdBrightnessUp",   hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh up"),     { locked = true, repeating = true, description = "keyboard backlight up" })
-hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh down"),   { locked = true, repeating = true, description = "keyboard backlight down" })
-hl.bind("XF86KbdLightOnOff",     hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh toggle"), { locked = true, description = "keyboard backlight on/off" })
 
 -- Windows
 hl.bind(mainMod .. " + Q",         hl.dsp.window.close(),                                                { description = "close window" })
@@ -431,14 +429,35 @@ hl.bind(mainMod .. " + ALT + Print",   hl.dsp.exec_cmd(scripts .. "/screenshot.s
 -- Layout by hand (the main switch is Alt+Shift via xkb)
 hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), { description = "switch US/RU layout" })
 
--- Media, volume, brightness (also work on the lock screen)
--- (swayosd draws the palette-coloured OSD pill)
-hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume raise --max-volume 100"), { locked = true, repeating = true, description = "volume up" })
-hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume lower"),       { locked = true, repeating = true, description = "volume down" })
-hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), { locked = true, description = "mute" })
-hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"),  { locked = true, description = "mute microphone" })
-hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("swayosd-client --brightness raise"),          { locked = true, repeating = true, description = "brightness up" })
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("swayosd-client --brightness lower"),          { locked = true, repeating = true, description = "brightness down" })
+-- Media and Fn keys (also work on the lock screen). swayosd draws the pill.
+-- Bravo 15 C7V / MS-158N hotkey row (Fn lock LED on Esc; Fn+Esc toggles it):
+--   F1 mute, F2 vol down, F3 vol up, then touchpad, mic, webcam.
+--   Keyboard light is Fn+PgUp / Fn+PgDn (XF86KbdBrightness*), not an F-key.
+--   Airplane is Fn+F10 on the English Bravo 15 manual (XF86RFKill / XF86WLAN).
+-- msi-wmi emits brightness/volume/mute (0xD0-0xD4) and DROPS webcam 0x57,
+-- wlan 0x5f, bluetooth 0x56 and touchpad 0x08. The XF86 binds below are what
+-- those keys produce when the AT keyboard (or a future keymap) delivers them.
+-- UNVERIFIED until `wev` shows the symbol: if wev is silent and dmesg says
+-- "Unknown key pressed", the kernel ate the combo. See docs/HARDWARE.md.
+-- Do not bind Page_Up/Page_Down; confirm with wev before changing a keysym.
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd(scripts .. "/fn-actions.sh volume-up"),       { locked = true, repeating = true, description = "volume up" })
+hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd(scripts .. "/fn-actions.sh volume-down"),     { locked = true, repeating = true, description = "volume down" })
+hl.bind("XF86AudioMute",         hl.dsp.exec_cmd(scripts .. "/fn-actions.sh volume-mute"),     { locked = true, description = "mute" })
+hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd(scripts .. "/fn-actions.sh mic-mute"),        { locked = true, description = "mute microphone" })
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd(scripts .. "/fn-actions.sh brightness-up"),   { locked = true, repeating = true, description = "brightness up" })
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(scripts .. "/fn-actions.sh brightness-down"), { locked = true, repeating = true, description = "brightness down" })
+hl.bind("XF86KbdBrightnessUp",   hl.dsp.exec_cmd(scripts .. "/fn-actions.sh kbd-up"),          { locked = true, repeating = true, description = "keyboard backlight up" })
+hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd(scripts .. "/fn-actions.sh kbd-down"),        { locked = true, repeating = true, description = "keyboard backlight down" })
+hl.bind("XF86KbdLightOnOff",     hl.dsp.exec_cmd(scripts .. "/fn-actions.sh kbd-toggle"),      { locked = true, description = "keyboard backlight on/off" })
+hl.bind("XF86TouchpadToggle",    hl.dsp.exec_cmd(scripts .. "/fn-actions.sh touchpad"),        { locked = true, description = "touchpad on/off" })
+hl.bind("XF86TouchpadOn",        hl.dsp.exec_cmd(scripts .. "/fn-actions.sh touchpad-on"),     { locked = true, description = "touchpad on" })
+hl.bind("XF86TouchpadOff",       hl.dsp.exec_cmd(scripts .. "/fn-actions.sh touchpad-off"),    { locked = true, description = "touchpad off" })
+hl.bind("XF86WebCam",            hl.dsp.exec_cmd(scripts .. "/fn-actions.sh webcam"),          { locked = true, description = "webcam on/off" })
+hl.bind("XF86RFKill",            hl.dsp.exec_cmd(scripts .. "/fn-actions.sh airplane"),        { locked = true, description = "airplane mode" })
+hl.bind("XF86WLAN",              hl.dsp.exec_cmd(scripts .. "/fn-actions.sh wifi"),            { locked = true, description = "wifi radio" })
+hl.bind("XF86Bluetooth",         hl.dsp.exec_cmd(scripts .. "/fn-actions.sh bluetooth"),       { locked = true, description = "bluetooth radio" })
+hl.bind("XF86Tools",             hl.dsp.exec_cmd(scripts .. "/fn-actions.sh tools"),           { locked = true, description = "MSI Center" })
+hl.bind("XF86Display",           hl.dsp.exec_cmd(scripts .. "/fn-actions.sh display"),         { locked = true, description = "display key (logged)" })
 hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),       { locked = true, description = "next track" })
 hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),   { locked = true, description = "previous track" })
 hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"), { locked = true, description = "play/pause" })
@@ -468,7 +487,7 @@ hl.window_rule({
 -- Settings-style utilities: float, centered, roomy, never smaller than 640x420
 hl.window_rule({
     name  = "float-utilities",
-    match = { class = "^(nmtui|pavucontrol|org.pulseaudio.pavucontrol|blueman-manager|nm-connection-editor|nwg-look|qt5ct|qt6ct|mcontrolcenter|MControlCenter|org.gnome.FileRoller|file-roller|com.saivert.pwvucontrol|io.missioncenter.MissionCenter)$" },
+    match = { class = "^(nmtui|pavucontrol|org.pulseaudio.pavucontrol|blueman-manager|nm-connection-editor|sakura-wifi|nwg-look|qt5ct|qt6ct|mcontrolcenter|MControlCenter|org.gnome.FileRoller|file-roller|com.saivert.pwvucontrol|io.missioncenter.MissionCenter)$" },
     float    = true,
     center   = true,
     size     = { "monitor_w * 0.46", "monitor_h * 0.58" },

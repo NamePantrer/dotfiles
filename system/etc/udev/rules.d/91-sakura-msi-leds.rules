@@ -1,0 +1,6 @@
+# Mute and mic-mute LEDs exposed by msi-ec (platform::mute, platform::micmute).
+# GROUP and MODE only apply to /dev nodes, so they do nothing on a sysfs LED.
+# chgrp/chmod the brightness file instead. Keyboard backlight stays with
+# systemd-backlight / logind (do not chmod it).
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="platform::mute", RUN+="/bin/chgrp wheel /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="platform::micmute", RUN+="/bin/chgrp wheel /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"

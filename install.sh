@@ -248,6 +248,16 @@ if (( ! SKIP_PACKAGES )); then
   grep -q '^ILoveCandy' /etc/pacman.conf 2>/dev/null || run sudo sed -i '/^Color/a ILoveCandy' /etc/pacman.conf
   live sudo pacman -Syu --needed --noconfirm "${PKGS[@]}"
   ok "official packages installed"
+  if [[ -f "${REPO_DIR}/packages/optional.txt" ]]; then
+    mapfile -t OPT < <(read_list "${REPO_DIR}/packages/optional.txt")
+    if ((${#OPT[@]})); then
+      if live sudo pacman -S --needed --noconfirm "${OPT[@]}"; then
+        ok "optional packages: ${OPT[*]}"
+      else
+        warn "optional packages not installed (${OPT[*]}); the desktop still runs without them"
+      fi
+    fi
+  fi
 else
   stage "Packages"
   skip "--skip-packages: pacman / AUR / BlackArch stages skipped"
@@ -385,9 +395,17 @@ if (( REBUILD_INITRAMFS )) && [[ -f /etc/kernel/cmdline ]]; then run sudo mkinit
 
 # ══════════════════════════════════════════════════════════════════════════
 stage "MSI fans + RAM info (no password needed)"
+UDEV_RELOAD=0
 if install_file "${REPO_DIR}/system/etc/udev/rules.d/90-sakura-msi-ec.rules" /etc/udev/rules.d/90-sakura-msi-ec.rules; then
+  UDEV_RELOAD=1
+fi
+if install_file "${REPO_DIR}/system/etc/udev/rules.d/91-sakura-msi-leds.rules" /etc/udev/rules.d/91-sakura-msi-leds.rules; then
+  UDEV_RELOAD=1
+fi
+if (( UDEV_RELOAD )); then
   run sudo udevadm control --reload
   [[ -d /sys/devices/platform/msi-ec ]] && run sudo udevadm trigger --action=add /sys/devices/platform/msi-ec
+  run sudo udevadm trigger --subsystem-match=leds --action=add || true
 fi
 if install_file "${REPO_DIR}/system/etc/systemd/system/sakura-hwinfo.service" /etc/systemd/system/sakura-hwinfo.service; then
   run sudo systemctl daemon-reload
@@ -505,11 +523,44 @@ if systemctl is-enabled --quiet systemd-networkd.service 2>/dev/null; then
 fi
 enable_unit NetworkManager.service --now
 enable_unit bluetooth.service --now
+# bluez AutoEnable defaults to true and powers every adapter it finds, which
+# clears the soft-block systemd-rfkill just restored. Last power state then
+# never survives a reboot. AutoEnable=false, and sakura-bt-restore powers the
+# adapter only when rfkill left it unblocked.
+BT_CONF=/etc/bluetooth/main.conf
+if [[ -f "${BT_CONF}" ]]; then
+  if grep -q '^AutoEnable=false' "${BT_CONF}"; then
+    skip "bluetooth AutoEnable=false already set"
+  else
+    run sudo cp -a "${BT_CONF}" "${BT_CONF}.sakura-bak-${TIMESTAMP}"
+    if grep -Eq '^#?AutoEnable=' "${BT_CONF}"; then
+      run sudo sed -i 's/^#\?AutoEnable=.*/AutoEnable=false/' "${BT_CONF}"
+    elif grep -q '^\[Policy\]' "${BT_CONF}"; then
+      run sudo sed -i '/^\[Policy\]/a AutoEnable=false' "${BT_CONF}"
+    elif (( DRY_RUN )); then
+      printf '  %s[dry-run]%s append AutoEnable=false to %s\n' "${M}" "${R}" "${BT_CONF}"
+    else
+      printf '\n[Policy]\nAutoEnable=false\n' | sudo tee -a "${BT_CONF}" >/dev/null
+    fi
+    ok "bluetooth AutoEnable=false (last rfkill state is restored on boot)"
+  fi
+else
+  warn "no ${BT_CONF}: Bluetooth power will not persist until bluez is installed"
+fi
+install_file "${REPO_DIR}/system/usr/local/bin/sakura-bt-restore" /usr/local/bin/sakura-bt-restore 755 || true
+if install_file "${REPO_DIR}/system/etc/systemd/system/sakura-bt-restore.service" /etc/systemd/system/sakura-bt-restore.service; then
+  run sudo systemctl daemon-reload
+fi
+enable_unit sakura-bt-restore.service
 enable_unit power-profiles-daemon.service --now
 enable_unit docker.service
 enable_unit nvidia-powerd.service          # Dynamic Boost; harmless if unsupported
 enable_unit nvidia-persistenced.service    # Arch unit runs with --no-persistence-mode, D3 still works
-if command -v rfkill >/dev/null 2>&1; then
+# Unblock only when nothing has been saved yet. A later install must not turn
+# Wi-Fi or Bluetooth back on after the user switched them off.
+if [[ -d /var/lib/systemd/rfkill ]] && compgen -G '/var/lib/systemd/rfkill/*' >/dev/null; then
+  skip "rfkill state already saved; not changing Wi-Fi or Bluetooth"
+elif command -v rfkill >/dev/null 2>&1; then
   run sudo rfkill unblock wifi || true
   run sudo rfkill unblock bluetooth || true
 fi
@@ -531,7 +582,7 @@ done
 
 # ══════════════════════════════════════════════════════════════════════════
 stage "Dotfiles (symlinks, old files backed up to ${BACKUP_DIR/#${HOME}/\~})"
-for d in hypr waybar swaync swayosd rofi matugen sakura kitty nvim fastfetch satty environment.d; do
+for d in hypr waybar swaync swayosd rofi matugen sakura kitty nvim fastfetch satty environment.d wireplumber; do
   link "${REPO_DIR}/config/${d}" "${CONFIG_DIR}/${d}"
 done
 link "${REPO_DIR}/config/starship.toml"          "${CONFIG_DIR}/starship.toml"
@@ -557,7 +608,37 @@ done
 for u in "${REPO_DIR}"/config/systemd/user/*; do
   link "${u}" "${CONFIG_DIR}/systemd/user/$(basename "${u}")"
 done
-run chmod +x "${REPO_DIR}"/config/hypr/scripts/*.sh "${REPO_DIR}"/home/.local/bin/*
+run chmod +x "${REPO_DIR}"/config/hypr/scripts/*.sh "${REPO_DIR}"/home/.local/bin/* "${REPO_DIR}"/config/hypr/scripts/*.py
+# mako and dunst ship XDG autostart entries. swaync is the daemon; hide the
+# others even if a package removal was skipped, so they cannot grab the bus.
+run mkdir -p "${CONFIG_DIR}/autostart"
+for a in mako dunst; do
+  dest="${CONFIG_DIR}/autostart/${a}.desktop"
+  if [[ -f "${dest}" ]] && grep -q '^Hidden=true' "${dest}"; then
+    skip "autostart already hidden: ${a}"
+  elif (( DRY_RUN )); then
+    printf '  %s[dry-run]%s hide %s autostart\n' "${M}" "${R}" "${a}"
+  else
+    printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "${a}" > "${dest}"
+    ok "hid ${a} autostart (swaync is the notification daemon)"
+  fi
+done
+systemctl --user mask mako.service dunst.service >/dev/null 2>&1 || true
+# blueman-applet is not started. If it is opened later, it must not power
+# Bluetooth on over the rfkill state.
+BLU="${CONFIG_DIR}/blueman/blueman.cfg"
+run mkdir -p "${CONFIG_DIR}/blueman"
+if [[ ! -f "${BLU}" ]]; then
+  run cp "${REPO_DIR}/config/blueman/blueman.cfg" "${BLU}"
+  ok "blueman will not auto-power Bluetooth"
+elif grep -q '^auto-power-on=false' "${BLU}"; then
+  skip "blueman auto-power-on already false"
+elif (( DRY_RUN )); then
+  printf '  %s[dry-run]%s set blueman auto-power-on=false\n' "${M}" "${R}"
+else
+  printf '\n[PowerManager]\nauto-power-on=false\n' >> "${BLU}"
+  ok "blueman auto-power-on=false"
+fi
 # v1 leftovers that would fight the new setup
 for old in "${CONFIG_DIR}/wofi" "${CONFIG_DIR}/mako"; do
   if [[ -L "${old}" && ! -e "${old}" ]]; then run rm -f "${old}"; info "removed dangling link ${old/#${HOME}/\~}"; fi
@@ -573,7 +654,8 @@ else
   if command -v matugen >/dev/null 2>&1 && [[ -n "${wp}" ]]; then
     if matugen image "${wp}" -c "${CONFIG_DIR}/matugen/config.toml" -m dark --source-color-index 0 -q; then
       ok "palette generated from $(basename "${wp}")"
-      printf '%s\n' "${wp}" > "${HOME}/.cache/sakura/wallpaper"
+      mkdir -p "${HOME}/.local/state/sakura"
+      printf '%s\n' "${wp}" > "${HOME}/.local/state/sakura/wallpaper"
       cp -f "${HOME}/.cache/sakura/regreet.css" /var/lib/sakura-greeter/regreet.css 2>/dev/null || true
       cp -f "${wp}" /var/lib/sakura-greeter/background.png 2>/dev/null || true
     else
@@ -588,6 +670,13 @@ else
   run systemctl --user daemon-reload || true
   run systemctl --user enable sakura-wallpaper.timer || warn "could not enable sakura-wallpaper.timer"
   ok "random wallpaper every 30 min (toggle in the picker: SUPER+SHIFT+W)"
+fi
+run systemctl --user daemon-reload || true
+if systemctl --user is-enabled --quiet sakura-state.service 2>/dev/null; then
+  skip "sakura-state.service already enabled"
+else
+  run systemctl --user enable sakura-state.service || warn "could not enable sakura-state.service (saves webcam, fan profile, DND and touchpad on logout)"
+  ok "settings save on logout (webcam, fan profile, DND, touchpad)"
 fi
 run mkdir -p "${HOME}/Pictures/Screenshots"
 command -v xdg-user-dirs-update >/dev/null 2>&1 && run xdg-user-dirs-update
