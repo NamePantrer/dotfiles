@@ -174,6 +174,19 @@ if grep -q '^Restart=on-failure$' config/systemd/user/sakura-waybar.service \
 else
   fail "waybar must be sakura-waybar.service (Restart=on-failure), started from autostart"
 fi
+# systemd ignores StartLimit* in [Service]; both keys belong in [Unit].
+unit_ok=0
+awk '
+  /^\[Unit\]/ { sec="unit"; next }
+  /^\[/ { sec="other"; next }
+  /^StartLimit(IntervalSec|Burst)=/ { if (sec=="unit") u++; else b++ }
+  END { exit !(u==2 && b==0) }
+' config/systemd/user/sakura-waybar.service && unit_ok=1
+if [[ "${unit_ok}" == 1 ]]; then
+  pass "waybar restart limit is in [Unit]"
+else
+  fail "StartLimitIntervalSec and StartLimitBurst must be in [Unit], not [Service]"
+fi
 python3 - <<'PY' || fail "waybar must start after the settings restore"
 from pathlib import Path
 lines = [ln for ln in Path("config/hypr/scripts/autostart.sh").read_text().splitlines()
@@ -429,6 +442,12 @@ for name, word in (
     if word not in setter or "qs-slider.sh get" not in getter:
         print(f"  FAIL  {name} must get/set through qs-slider.sh")
         bad = 1
+    spec = wc.get(name, {})
+    # swaync 0.12.6 leaves min_limit and max_limit at 0 when the keys are
+    # absent, then rejects every getter value above 0.
+    if spec.get("min_limit") != spec.get("min") or spec.get("max_limit") != 100:
+        print(f"  FAIL  {name} needs min_limit equal to min and max_limit 100")
+        bad = 1
 slider = open("config/hypr/scripts/qs-slider.sh").read()
 if "-c backlight" not in slider or "-c leds" not in slider:
     print("  FAIL  qs-slider.sh must drive backlight and leds through brightnessctl")
@@ -448,7 +467,7 @@ if missing:
     print(f"  FAIL  swaync commands missing scripts: {missing}")
     bad = 1
 icons = [
-    "fan-off.svg", "fan-silent.svg", "fan-auto.svg", "fan-boost.svg", "fan-boost-spin.svg",
+    "fan-off.svg", "fan-silent.svg", "fan-auto.svg", "fan-advanced.svg", "fan-boost.svg", "fan-boost-spin.svg",
     "perf-saver.svg", "perf-balanced.svg", "perf-performance.svg", "perf-max.svg",
 ]
 for name in icons:
@@ -472,6 +491,9 @@ if "shift_mode turbo" not in qs and "shift_mode" not in qs:
     bad = 1
 if "fan-boost-spin.svg" not in qs:
     print("  FAIL  boost tile does not use fan-boost-spin.svg")
+    bad = 1
+if "fan-advanced.svg" not in qs:
+    print("  FAIL  advanced fan mode does not use its own icon")
     bad = 1
 if "ec_write shift_mode turbo" not in qs:
     print("  FAIL  max does not set shift_mode=turbo")

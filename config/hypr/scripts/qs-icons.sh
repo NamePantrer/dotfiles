@@ -137,7 +137,8 @@ icon_for() {
   case "$1" in
     off) printf '%s\n' "${ICON_SRC}/fan-off.svg" ;;
     silent) printf '%s\n' "${ICON_SRC}/fan-silent.svg" ;;
-    auto|advanced) printf '%s\n' "${ICON_SRC}/fan-auto.svg" ;;
+    auto) printf '%s\n' "${ICON_SRC}/fan-auto.svg" ;;
+    advanced) printf '%s\n' "${ICON_SRC}/fan-advanced.svg" ;;
     boost) printf '%s\n' "${ICON_SRC}/fan-boost-spin.svg" ;;
     saver) printf '%s\n' "${ICON_SRC}/perf-saver.svg" ;;
     balanced) printf '%s\n' "${ICON_SRC}/perf-balanced.svg" ;;

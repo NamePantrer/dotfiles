@@ -33,10 +33,64 @@ PALETTE = os.path.join(HOME, ".config", "sakura", "palette.json")
 # gone and a hovered one still has a hard stop. Critical is not infinite.
 LIMITS = {"low": 8, "normal": 10, "critical": 14}
 MAX_VISIBLE = 4
-STEP = 132
+# Real popups are about 72 px, plus a small gap. Used only when hyprctl
+# cannot see the swaync notification layer.
+POPUP_H = 72
+POPUP_GAP = 8
+STEP = POPUP_H + POPUP_GAP
 BASE = 52
+PILL_GAP = 8
 
 FALLBACK = {"primary": "#f7b1de", "on_primary": "#4f1e42", "surface": "#181215", "on_surface": "#eddfe4"}
+
+
+def layer_surfaces(data):
+    if not isinstance(data, dict):
+        return
+    for monitor in data.values():
+        if not isinstance(monitor, dict):
+            continue
+        levels = monitor.get("levels", monitor)
+        if not isinstance(levels, dict):
+            continue
+        for surfaces in levels.values():
+            if isinstance(surfaces, dict):
+                surfaces = [surfaces]
+            if not isinstance(surfaces, list):
+                continue
+            for surface in surfaces:
+                if isinstance(surface, dict):
+                    yield surface
+
+
+def notification_bottom():
+    """Bottom of the swaync popup stack, in pixels from the top of the output.
+
+    None when hyprctl cannot see that layer. The Clear-all pill is a separate
+    surface (namespace sakura-clear) and is not included.
+    """
+    try:
+        out = subprocess.run(
+            ["hyprctl", "layers", "-j"],
+            check=False, capture_output=True, text=True, timeout=1,
+        )
+        data = json.loads(out.stdout or "")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    bottoms = []
+    for surface in layer_surfaces(data):
+        ns = str(surface.get("namespace") or "")
+        if ns != "swaync-notification-window" and not ns.startswith("swaync-notification"):
+            continue
+        try:
+            y = int(surface.get("y", 0))
+            h = int(surface.get("h", 0))
+        except (TypeError, ValueError):
+            continue
+        if h < 50:
+            continue
+        bottoms.append(y + h)
+    return max(bottoms) if bottoms else None
 
 
 def palette():
@@ -77,6 +131,8 @@ class Guard:
         GLib.set_prgname("sakura-clear")
         if HAS_LAYER:
             GtkLayerShell.init_for_window(self.win)
+            if hasattr(GtkLayerShell, "set_namespace"):
+                GtkLayerShell.set_namespace(self.win, "sakura-clear")
             GtkLayerShell.set_layer(self.win, GtkLayerShell.Layer.OVERLAY)
             GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.TOP, True)
             GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.RIGHT, True)
@@ -120,7 +176,12 @@ class Guard:
             self.open.clear()
         n = min(n, MAX_VISIBLE)
         if HAS_LAYER and self.win is not None:
-            GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.TOP, BASE + n * STEP)
+            bottom = notification_bottom() if n else None
+            if bottom is None:
+                top = BASE + n * STEP
+            else:
+                top = bottom + PILL_GAP
+            GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.TOP, top)
         if n > 0:
             self.win.show_all()
         else:
