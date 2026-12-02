@@ -11,7 +11,7 @@ SUPER + SHIFT + N              toggle do not disturb
 SUPER + CTRL + N               clear all notifications
 SUPER + SHIFT + W              wallpaper picker
 SUPER + ALT + W                next wallpaper
-SUPER + ALT + F                fan profile: silent / balanced / performance
+SUPER + ALT + F                fan mode: off / silent / auto / boost
 SUPER + ALT + B                Cooler Boost on/off
 SUPER + ALT + K                keyboard backlight on/off
 SUPER + Q                      close window

@@ -3,11 +3,11 @@
 #
 #   qs-icons.sh fan-cycle | power-cycle | refresh
 #
-# Fan cycle is the EC fan_mode plus Cooler Boost: off (only if the EC lists
-# it), silent, auto, boost. Boost uses the spinning icon. Power cycle is
-# power-saver, balanced, performance, and max. max is shift_mode=turbo
-# (and the performance power profile). Leaving max writes a non-turbo shift
-# mode back so the icon cannot stay on max.
+# Fan cycle is fan_mode plus Cooler Boost, via msi-fan.sh (the only writer
+# of those two files). Power cycle is power-saver, balanced, performance,
+# and max. The power tile owns shift_mode: max writes turbo, and every other
+# step writes the shift mode that matches that power profile. It does not
+# touch fan_mode.
 #
 # The tile art is a CSS background (qs-state.css). swaync buttons have no
 # per-action class, so the rule is flowboxchild:nth-child(N) for the label
@@ -57,54 +57,28 @@ paint() {  # src name -> prints cache path
 }
 
 fan_state() {
-  local mode boost
-  boost="$(rd "${EC}/cooler_boost")"
-  mode="$(rd "${EC}/fan_mode")"
-  if [[ "${boost}" == on ]]; then printf 'boost\n'; return 0; fi
-  case "${mode}" in
-    off|disabled) printf 'off\n' ;;
-    silent) printf 'silent\n' ;;
-    *) printf 'auto\n' ;;
-  esac
+  if [[ -x "${DIR}/msi-fan.sh" && -d "${EC}" ]]; then
+    "${DIR}/msi-fan.sh" profile 2>/dev/null || printf 'auto\n'
+    return 0
+  fi
+  printf 'auto\n'
 }
 
-fan_steps() {
-  if avail_has available_fan_modes off; then printf 'off\n'; fi
-  if avail_has available_fan_modes silent; then printf 'silent\n'; fi
-  if avail_has available_fan_modes auto; then printf 'auto\n'; fi
-  printf 'boost\n'
-}
-
-fan_apply() {
+shift_for() {  # power step -> one shift_mode the EC lists, or nothing
+  local want v avail
+  [[ -r "${EC}/available_shift_modes" ]] || return 0
+  avail=" $(tr '\n' ' ' < "${EC}/available_shift_modes") "
   case "$1" in
-    off)
-      if avail_has available_fan_modes off; then ec_write fan_mode off || true; fi
-      ec_write cooler_boost off || true
-      ;;
-    silent)
-      if avail_has available_fan_modes silent; then ec_write fan_mode silent || true; fi
-      ec_write cooler_boost off || true
-      ;;
-    auto)
-      if avail_has available_fan_modes auto; then ec_write fan_mode auto || true; fi
-      ec_write cooler_boost off || true
-      ;;
-    boost)
-      ec_write cooler_boost on || true
-      ;;
-    *) return 1 ;;
+    saver) want="eco comfort" ;;
+    balanced) want="comfort" ;;
+    performance) want="sport comfort" ;;
+    max) want="turbo" ;;
+    *) return 0 ;;
   esac
-}
-
-clear_turbo() {
-  local v avail
-  [[ "$(rd "${EC}/shift_mode")" == turbo ]] || return 0
-  avail=" $(tr '\n' ' ' < "${EC}/available_shift_modes" 2>/dev/null || true) "
-  for v in comfort eco sport; do
-    if [[ "${avail}" == *" ${v} "* ]]; then
-      ec_write shift_mode "${v}" || true
-      return 0
-    fi
+  local modes=()
+  read -r -a modes <<< "${want}"
+  for v in "${modes[@]}"; do
+    if [[ "${avail}" == *" ${v} "* ]]; then printf '%s\n' "${v}"; return 0; fi
   done
 }
 
@@ -126,27 +100,25 @@ power_steps() {
 }
 
 power_apply() {
+  local shift ppd state
   case "$1" in
-    saver)
-      clear_turbo
-      powerprofilesctl set power-saver >/dev/null 2>&1 || true
-      ;;
-    balanced)
-      clear_turbo
-      powerprofilesctl set balanced >/dev/null 2>&1 || true
-      ;;
-    performance)
-      clear_turbo
-      powerprofilesctl set performance >/dev/null 2>&1 || true
-      ;;
-    max)
-      powerprofilesctl set performance >/dev/null 2>&1 || true
-      if avail_has available_shift_modes turbo; then
-        ec_write shift_mode turbo || true
-      fi
-      ;;
+    saver) ppd="power-saver" ;;
+    balanced) ppd="balanced" ;;
+    performance) ppd="performance" ;;
+    max) ppd="performance" ;;
     *) return 1 ;;
   esac
+  shift="$(shift_for "$1")"
+  if [[ "$1" == max && -n "${shift}" ]]; then
+    ec_write shift_mode turbo || true
+  elif [[ -n "${shift}" ]]; then
+    ec_write shift_mode "${shift}" || true
+  fi
+  powerprofilesctl set "${ppd}" >/dev/null 2>&1 || true
+  state="${DIR}/sakura-state.sh"
+  if [[ -x "${state}" && "${SAKURA_QS_QUIET:-0}" != 1 ]]; then
+    "${state}" note power_mode "$1" || true
+  fi
 }
 
 next_of() {  # current, then one step per line on stdin. Read every line:
@@ -165,13 +137,19 @@ icon_for() {
   case "$1" in
     off) printf '%s\n' "${ICON_SRC}/fan-off.svg" ;;
     silent) printf '%s\n' "${ICON_SRC}/fan-silent.svg" ;;
-    auto) printf '%s\n' "${ICON_SRC}/fan-auto.svg" ;;
+    auto|advanced) printf '%s\n' "${ICON_SRC}/fan-auto.svg" ;;
     boost) printf '%s\n' "${ICON_SRC}/fan-boost-spin.svg" ;;
     saver) printf '%s\n' "${ICON_SRC}/perf-saver.svg" ;;
     balanced) printf '%s\n' "${ICON_SRC}/perf-balanced.svg" ;;
     performance) printf '%s\n' "${ICON_SRC}/perf-performance.svg" ;;
     max) printf '%s\n' "${ICON_SRC}/perf-max.svg" ;;
   esac
+}
+
+tile_selectors() {  # nth-child index -> button, hover, active, checked
+  local i="$1" base
+  base=".widget-buttons-grid > flowbox > flowboxchild:nth-child(${i}) > button"
+  printf '%s, %s:hover, %s:active, %s:checked' "${base}" "${base}" "${base}" "${base}"
 }
 
 write_css() {
@@ -187,11 +165,12 @@ write_css() {
     printf '%s\n' "/* rewritten by qs-icons.sh */"
     if [[ -n "${fan_i}" && -n "${fan_url}" ]]; then
       cat <<EOF
-.widget-buttons-grid > flowbox > flowboxchild:nth-child(${fan_i}) > button {
+$(tile_selectors "${fan_i}") {
     background-image: url("${fan_url}");
     background-repeat: no-repeat;
     background-position: center;
     background-size: 22px 22px;
+    transition: background-color 150ms ease;
 }
 .widget-buttons-grid > flowbox > flowboxchild:nth-child(${fan_i}) > button > label {
     opacity: 0;
@@ -201,11 +180,12 @@ EOF
     fi
     if [[ -n "${power_i}" && -n "${power_url}" ]]; then
       cat <<EOF
-.widget-buttons-grid > flowbox > flowboxchild:nth-child(${power_i}) > button {
+$(tile_selectors "${power_i}") {
     background-image: url("${power_url}");
     background-repeat: no-repeat;
     background-position: center;
     background-size: 22px 22px;
+    transition: background-color 150ms ease;
 }
 .widget-buttons-grid > flowbox > flowboxchild:nth-child(${power_i}) > button > label {
     opacity: 0;
@@ -245,15 +225,9 @@ PY
 }
 
 fan_cycle() {
-  local cur next
   [[ -d "${EC}" ]] || { notify-send -a fan "Fans" "msi-ec is not loaded" -t 1500 || true; return 0; }
-  cur="$(fan_state)"
-  next="$(fan_steps | next_of "${cur}")"
-  fan_apply "${next}"
-  refresh
-  if command -v notify-send >/dev/null 2>&1; then
-    notify-send -a fan -h string:x-canonical-private-synchronous:fan "Fans" "${next}" -t 1200 || true
-  fi
+  # msi-fan cycle writes fan_mode / cooler_boost, then refreshes this CSS.
+  "${DIR}/msi-fan.sh" cycle
 }
 
 power_cycle() {
@@ -271,5 +245,7 @@ case "${1:-refresh}" in
   refresh)      refresh ;;
   fan-cycle)    fan_cycle ;;
   power-cycle)  power_cycle ;;
+  power-state)  power_state ;;
+  power-set)    power_apply "${2:?saver|balanced|performance|max}" ;;
   *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

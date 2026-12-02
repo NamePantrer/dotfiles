@@ -50,8 +50,10 @@ if command -v awww-daemon >/dev/null && ! pgrep -x awww-daemon >/dev/null; then
   setsid awww-daemon >/dev/null 2>&1 &
 fi
 "${BIN}/sakura-theme" restore || echo "sakura-theme restore failed ($?)"
+"${HOME}/.config/hypr/scripts/theme-apply.sh" || echo "theme-apply failed ($?)"
 
-swaync >/dev/null 2>&1 &
+# swaync is started by D-Bus activation (the first swaync-client call). A
+# second copy here exits immediately and only adds a line to this log.
 swayosd-server -s "${HOME}/.config/swayosd/style.css" >/dev/null 2>&1 &
 "${BIN}/sakura-clock" >>"${LOG%/*}/clock.log" 2>&1 &
 # ALC256 switches + speaker mute intent. flock inside the script: one watcher.

@@ -34,7 +34,11 @@ osd() {  # icon 0..1 text
 note() { if [[ -x "${STATE}" ]]; then "${STATE}" note "$1" "$2" || true; fi; }
 
 kbd_dev() {
-  brightnessctl -l -m -c leds 2>/dev/null | awk -F, '$2 ~ /kbd_backlight/ {print $2; exit}'
+  # brightnessctl 0.5.1 -m is device,class,current,percent,max. The name is field 1.
+  local d=""
+  d="$(brightnessctl -l -m -c leds 2>/dev/null | awk -F, '$1 ~ /kbd_backlight/ {print $1; exit}')"
+  [[ -n "${d}" ]] || d="msiacpi::kbd_backlight"
+  printf '%s' "${d}"
 }
 
 kbd_pct() {
@@ -180,13 +184,13 @@ case "${1:-}" in
     ;;
   airplane)
     wifi="$(nmcli -g WIFI radio 2>/dev/null || nmcli radio wifi 2>/dev/null || echo enabled)"
-    if [[ "${wifi}" == enabled ]] || bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then
+    if [[ "${wifi}" == enabled ]] || [[ "$("${DIR}/bt-radio.sh" state)" == true ]]; then
       nmcli radio wifi off || true
-      bluetoothctl power off >/dev/null 2>&1 || true
+      "${DIR}/bt-radio.sh" off || true
       osd airplane-mode-symbolic 1 "on" || notify-send -a radio "Airplane mode" "on" -t 1200 || true
     else
       nmcli radio wifi on || true
-      bluetoothctl power on >/dev/null 2>&1 || true
+      "${DIR}/bt-radio.sh" on || true
       osd airplane-mode-disabled-symbolic 0 "off" || notify-send -a radio "Airplane mode" "off" -t 1200 || true
     fi
     ;;
@@ -200,11 +204,11 @@ case "${1:-}" in
     fi
     ;;
   bluetooth)
-    if bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then
-      bluetoothctl power off >/dev/null 2>&1 || true
+    if [[ "$("${DIR}/bt-radio.sh" state)" == true ]]; then
+      "${DIR}/bt-radio.sh" off || true
       osd bluetooth-disabled-symbolic 0 "off" || true
     else
-      bluetoothctl power on >/dev/null 2>&1 || true
+      "${DIR}/bt-radio.sh" on || true
       osd bluetooth-symbolic 1 "on" || true
     fi
     ;;

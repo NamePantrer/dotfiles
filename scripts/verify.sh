@@ -400,22 +400,42 @@ bl = " ".join(mpris.get("blacklist") or [])
 if "playerctld" not in bl:
     print("  FAIL  mpris blacklist does not name playerctld")
     bad = 1
-light = wc.get("slider#backlight", {})
-kbd = wc.get("slider#kbd", {})
-for name, spec, klass in (
-    ("slider#backlight", light, "backlight"),
-    ("slider#kbd", kbd, "leds"),
+# swaync 0.12.6 runs commands as /bin/sh -c "<cmd>" and drops every double quote.
+cmd_keys = {"command", "update-command", "cmd_getter", "cmd_setter", "exec"}
+quoted = []
+def walk_cmds(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in cmd_keys and isinstance(v, str) and '"' in v:
+                quoted.append(f"{k}: {v}")
+            else:
+                walk_cmds(v)
+    elif isinstance(o, list):
+        for v in o:
+            walk_cmds(v)
+walk_cmds(tpl)
+if quoted:
+    print("  FAIL  swaync command contains a double quote (swaync eats it):")
+    for line in quoted:
+        print(f"        {line}")
+    bad = 1
+for name, word in (
+    ("slider#volume", "qs-slider.sh set vol"),
+    ("slider#backlight", "qs-slider.sh set screen"),
+    ("slider#kbd", "qs-slider.sh set kbd"),
 ):
-    setter = spec.get("cmd_setter", "")
-    if f"-c {klass}" not in setter or "set $value%" not in setter:
-        print(f"  FAIL  {name} setter must use brightnessctl -c {klass} and a percent")
+    setter = wc.get(name, {}).get("cmd_setter", "")
+    getter = wc.get(name, {}).get("cmd_getter", "")
+    if word not in setter or "qs-slider.sh get" not in getter:
+        print(f"  FAIL  {name} must get/set through qs-slider.sh")
         bad = 1
-    if "-d '@" not in setter and "-d \"@" not in setter:
-        print(f"  FAIL  {name} setter does not pin -d to one device")
-        bad = 1
+slider = open("config/hypr/scripts/qs-slider.sh").read()
+if "-c backlight" not in slider or "-c leds" not in slider:
+    print("  FAIL  qs-slider.sh must drive backlight and leds through brightnessctl")
+    bad = 1
 vol = wc.get("slider#volume", {}).get("cmd_setter", "")
-if "volume-set" not in vol:
-    print("  FAIL  volume slider does not use audio-route.sh volume-set")
+if "qs-slider.sh set vol" not in vol:
+    print("  FAIL  volume slider does not use qs-slider.sh set vol")
     bad = 1
 # Every script path named by a widget command must exist.
 blob = json.dumps(wc)
@@ -456,10 +476,84 @@ if "fan-boost-spin.svg" not in qs:
 if "ec_write shift_mode turbo" not in qs:
     print("  FAIL  max does not set shift_mode=turbo")
     bad = 1
+fan_src = open("config/hypr/scripts/msi-fan.sh").read()
+if re.search(r"^\s*(printf|ec_write).*\bshift_mode\b", fan_src, re.M):
+    print("  FAIL  msi-fan.sh writes shift_mode (the power tile owns it)")
+    bad = 1
 if bad:
     sys.exit(1)
 print("  PASS  swaync sliders, mpris autohide, fan/power icons, audio-route does not rewrite volume")
 PY
+
+section "Gtk GI versions and brightnessctl -m fields"
+python3 - <<'PY' || FAIL=1
+import ast, pathlib, sys
+bad = 0
+for path in pathlib.Path(".").rglob("*.py"):
+    if any(p in path.parts for p in (".git", "__pycache__")):
+        continue
+    src = path.read_text(encoding="utf-8", errors="replace")
+    if "gi.repository" not in src:
+        continue
+    try:
+        tree = ast.parse(src)
+    except SyntaxError as e:
+        print(f"  FAIL  {path}: {e}")
+        bad = 1
+        continue
+    required = set()
+    imported = set()
+    for node in tree.body:
+        if isinstance(node, ast.Try):
+            nodes = node.body + node.handlers + node.orelse + node.finalbody
+        else:
+            nodes = [node]
+        for n in nodes:
+            if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call):
+                fn = n.value.func
+                if isinstance(fn, ast.Attribute) and fn.attr == "require_version" and n.value.args:
+                    arg = n.value.args[0]
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        required.add(arg.value)
+            if isinstance(n, ast.ImportFrom) and n.module == "gi.repository":
+                for alias in n.names:
+                    imported.add(alias.name)
+    for ns in ("Gdk", "Gtk"):
+        if ns in imported and ns not in required:
+            print(f"  FAIL  {path} imports {ns} without gi.require_version")
+            bad = 1
+if bad:
+    sys.exit(1)
+print("  PASS  Gdk and Gtk imports name a GI version first")
+PY
+python3 - <<'PY' || FAIL=1
+from pathlib import Path
+bad = 0
+files = [
+    Path("config/hypr/scripts/fn-actions.sh"),
+    Path("config/hypr/scripts/kbd-backlight.sh"),
+    Path("config/hypr/scripts/qs-slider.sh"),
+]
+for path in files:
+    text = path.read_text()
+    if "$2 ~ /kbd_backlight/" in text:
+        print(f"  FAIL  {path} still matches brightnessctl field 2")
+        bad = 1
+    if "$1 ~ /kbd_backlight/" not in text:
+        print(f"  FAIL  {path} does not match brightnessctl field 1")
+        bad = 1
+if bad:
+    raise SystemExit(1)
+print("  PASS  brightnessctl -m device name is field 1")
+PY
+if grep -q 'flowboxchild > button:hover { background-color:' config/swaync/style.css \
+   && ! grep -q 'flowboxchild > button:hover { background:' config/swaync/style.css \
+   && grep -q ':hover' config/hypr/scripts/qs-icons.sh \
+   && grep -q 'config/swaync/qs-state.css' .gitignore; then
+  pass "fan/power hover keeps the icon, qs-state.css is generated"
+else
+  fail "tile hover still uses the background shorthand, or qs-state.css is tracked"
+fi
 
 section "Sakura Monitor wiring"
 sess=config/kitty/monitor.session

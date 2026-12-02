@@ -12,7 +12,10 @@
 #   wallpaper + palette  XDG state (sakura-theme) and the generated colour files
 #
 # This file only keeps what those forget across a full power-off:
-#   webcam, MSI fan profile, Cooler Boost, touchpad, notification DND.
+#   webcam, MSI fan mode, Cooler Boost, power shift mode, touchpad, notification DND.
+#   Fan mode and Cooler Boost are restored by msi-fan.sh (it does not touch shift_mode).
+#   shift_mode is restored with the power tile (power_mode), which also sets the
+#   power profile. power-profiles-daemon still stores the profile on its own.
 #
 #   sakura-state.sh restore          login (autostart, after swaync, before waybar)
 #   sakura-state.sh save             logout / shutdown (systemd ExecStop)
@@ -24,6 +27,7 @@ STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/sakura"
 FILE="${STATE_DIR}/settings"
 EC="${MSI_EC_ROOT:-/sys/devices/platform/msi-ec}"
 FAN="${HOME}/.config/hypr/scripts/msi-fan.sh"
+QS="${HOME}/.config/hypr/scripts/qs-icons.sh"
 
 mkdir -p "${STATE_DIR}"
 touch "${FILE}"
@@ -71,11 +75,16 @@ save() {
   w="$(webcam_now)"
   note webcam "${w}"
   if [[ -x "${FAN}" ]] && [[ -d "${EC}" ]]; then
-    p="$("${FAN}" profile 2>/dev/null || true)"
+    p="$("${FAN}" fan-mode 2>/dev/null || true)"
     b="$("${FAN}" boost-state 2>/dev/null || true)"
+    [[ -n "${p}" ]] && note fan_mode "${p}"
     [[ -n "${p}" ]] && note fan_profile "${p}"
     [[ "${b}" == true ]] && note cooler_boost on
     [[ "${b}" == false ]] && note cooler_boost off
+  fi
+  if [[ -x "${QS}" ]]; then
+    p="$("${QS}" power-state 2>/dev/null || true)"
+    [[ -n "${p}" ]] && note power_mode "${p}"
   fi
   if command -v swaync-client >/dev/null 2>&1; then
     d="$(swaync-client -D 2>/dev/null || true)"
@@ -100,17 +109,35 @@ restore_webcam() {
 restore_fan() {
   local p b
   [[ -x "${FAN}" && -d "${EC}" ]] || return 0
-  p="$(get fan_profile)"
+  # fan_mode is the fan tile's value. Older files stored a shift-mode name in
+  # fan_profile (balanced/performance); those are not fan modes and must not
+  # be written back, or they would fight the power tile.
+  p="$(get fan_mode)"
+  if [[ -z "${p}" ]]; then
+    case "$(get fan_profile)" in
+      off|silent|auto|advanced) p="$(get fan_profile)" ;;
+    esac
+  fi
   case "${p}" in
-    silent|balanced|performance)
-      # QUIET skips the bar signal. waybar is started after this restore, and a
-      # realtime signal before its handler is installed kills the bar.
-      SAKURA_FAN_NO_PPD=1 SAKURA_FAN_QUIET=1 "${FAN}" set "${p}" >/dev/null 2>&1 || true
+    off|silent|auto|advanced)
+      # QUIET skips the bar signal. waybar starts after this restore.
+      SAKURA_FAN_QUIET=1 "${FAN}" set "${p}" >/dev/null 2>&1 || true
       ;;
   esac
   b="$(get cooler_boost)"
   case "${b}" in
     on|off) SAKURA_FAN_QUIET=1 "${FAN}" boost "${b}" >/dev/null 2>&1 || true ;;
+  esac
+}
+
+restore_power() {
+  local p
+  [[ -x "${QS}" ]] || return 0
+  p="$(get power_mode)"
+  case "${p}" in
+    saver|balanced|performance|max)
+      SAKURA_QS_QUIET=1 "${QS}" power-set "${p}" >/dev/null 2>&1 || true
+      ;;
   esac
 }
 
@@ -145,6 +172,7 @@ restore_touchpad() {
 
 restore() {
   restore_webcam
+  restore_power
   restore_fan
   restore_touchpad
   restore_dnd

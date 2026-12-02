@@ -349,7 +349,7 @@ hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("sakura-theme pick"), { descr
 hl.bind(mainMod .. " + ALT + W",   hl.dsp.exec_cmd("sakura-theme next"), { description = "next wallpaper" })
 
 -- MSI fans (msi-ec) and keyboard light
-hl.bind(mainMod .. " + ALT + F", hl.dsp.exec_cmd(scripts .. "/msi-fan.sh cycle"),        { description = "fan profile: silent / balanced / performance" })
+hl.bind(mainMod .. " + ALT + F", hl.dsp.exec_cmd(scripts .. "/msi-fan.sh cycle"),        { description = "fan mode: off / silent / auto / boost" })
 hl.bind(mainMod .. " + ALT + B", hl.dsp.exec_cmd(scripts .. "/msi-fan.sh boost toggle"), { description = "Cooler Boost on/off" })
 hl.bind(mainMod .. " + ALT + K", hl.dsp.exec_cmd(scripts .. "/kbd-backlight.sh toggle"), { description = "keyboard backlight on/off" })
 

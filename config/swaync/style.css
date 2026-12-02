@@ -71,7 +71,7 @@
 /* quick toggles: tonal pills, the active ones take the primary colour */
 .widget-buttons-grid { padding: 4px 0 8px 0; }
 .widget-buttons-grid > flowbox > flowboxchild > button {
-    background: @surface_container_high;
+    background-color: @surface_container_high;
     color: @on_surface;
     border: none;
     border-radius: 16px;
@@ -79,10 +79,11 @@
     min-height: 46px;
     font-size: 18px;
     margin: 3px;
+    transition: background-color 150ms ease;
 }
-.widget-buttons-grid > flowbox > flowboxchild > button:hover { background: @surface_container_highest; }
+.widget-buttons-grid > flowbox > flowboxchild > button:hover { background-color: @surface_container_highest; }
 .widget-buttons-grid > flowbox > flowboxchild > button.toggle:checked {
-    background: @primary;
+    background-color: @primary;
     color: @on_primary;
 }
 

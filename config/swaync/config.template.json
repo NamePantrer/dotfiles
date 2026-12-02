@@ -28,7 +28,7 @@
   "script-fail-notify": false,
   "scripts": {
     "sakura-track": {
-      "exec": "sh -c 'exec \"$HOME/.config/hypr/scripts/sakura-notify-track.sh\"'"
+      "exec": "~/.config/hypr/scripts/sakura-notify-track.sh"
     }
   },
   "widgets": [
@@ -57,26 +57,27 @@
       "show-album-art": "when-available",
       "blacklist": ["playerctld", "org.mpris.MediaPlayer2.playerctld"]
     },
+    "notifications": {},
     "slider#volume": {
       "label": "volume_up",
       "min": 0,
       "max": 100,
-      "cmd_setter": "~/.config/hypr/scripts/audio-route.sh volume-set $value",
-      "cmd_getter": "~/.config/hypr/scripts/audio-route.sh volume-percent"
+      "cmd_setter": "~/.config/hypr/scripts/qs-slider.sh set vol $value",
+      "cmd_getter": "~/.config/hypr/scripts/qs-slider.sh get vol"
     },
     "slider#backlight": {
       "label": "light_mode",
       "min": 5,
       "max": 100,
-      "cmd_setter": "brightnessctl -q -c backlight -d '@SCREEN_BL@' set $value%",
-      "cmd_getter": "brightnessctl -m -c backlight -d '@SCREEN_BL@' | awk -F, '{gsub(/%/,\"\",$4); print $4; exit}'"
+      "cmd_setter": "~/.config/hypr/scripts/qs-slider.sh set screen $value",
+      "cmd_getter": "~/.config/hypr/scripts/qs-slider.sh get screen"
     },
     "slider#kbd": {
       "label": "keyboard",
       "min": 0,
       "max": 100,
-      "cmd_setter": "brightnessctl -q -c leds -d '@KBD_LED@' set $value%",
-      "cmd_getter": "brightnessctl -m -c leds -d '@KBD_LED@' | awk -F, '{gsub(/%/,\"\",$4); print $4; exit}'"
+      "cmd_setter": "~/.config/hypr/scripts/qs-slider.sh set kbd $value",
+      "cmd_getter": "~/.config/hypr/scripts/qs-slider.sh get kbd"
     },
     "buttons-grid": {
       "actions": [

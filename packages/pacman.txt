@@ -20,7 +20,7 @@ awww matugen imagemagick python-pillow python-gobject python-cairo gtk-layer-she
 greetd greetd-regreet cage greetd-tuigreet kbd
 
 # Audio, brightness, network, bluetooth, power
-brightnessctl playerctl pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack
+brightnessctl playerctl rtkit pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack
 pavucontrol alsa-utils
 networkmanager network-manager-applet bluez bluez-utils blueman power-profiles-daemon
 

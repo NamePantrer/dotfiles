@@ -177,7 +177,7 @@ volume_percent() {
   local vol
   vol="$(wp_volume || true)"
   [[ -n "${vol}" ]] || { printf '0\n'; return 0; }
-  awk -v v="${vol}" 'BEGIN{printf "%d\n", (v+0)*100}'
+  awk -v v="${vol}" 'BEGIN{printf "%d\n", (v+0)*100+0.5}'
 }
 
 # Slider setter. Unmute once if needed, then set the level. No ALSA rewrite.

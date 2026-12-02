@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Applies the Sakura GTK/libadwaita settings via gsettings (idempotent).
-# Runs at Hyprland start; safe to run by hand.
+# Called from autostart.sh after the palette restore. Safe to run by hand.
 set -uo pipefail
 command -v gsettings >/dev/null 2>&1 || exit 0
 s=org.gnome.desktop.interface

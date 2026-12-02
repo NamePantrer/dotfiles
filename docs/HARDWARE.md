@@ -61,22 +61,27 @@ cat /sys/devices/platform/msi-ec/fw_version
 
 MControlCenter also relies on `ec_sys write_support=1` (its package configures that).
 
-### Fan profile and Cooler Boost (`config/hypr/scripts/msi-fan.sh`)
+### Fans and power (`msi-fan.sh` and the control-centre power tile)
 
-| Profile | `shift_mode` | `fan_mode` | power-profiles-daemon |
-|---|---|---|---|
-| silent | `eco` (or `comfort`) | `silent` (or `auto`) | power-saver |
-| balanced | `comfort` | `auto` | balanced |
-| performance | `sport` / `turbo` | `auto` (or `advanced`) | performance |
+The fan tile, the bar fan icon and the saved fan state all read `fan_mode` and
+`cooler_boost`. The power tile is the only writer of `shift_mode`, and it also sets
+the power profile.
 
-Only values listed in `available_shift_modes` / `available_fan_modes` are written, so models
-with fewer modes still work. Cooler Boost writes `cooler_boost` on/off.
+| Power tile | `shift_mode` | power-profiles-daemon |
+|---|---|---|
+| saver | `eco` (or `comfort`) | power-saver |
+| balanced | `comfort` | balanced |
+| performance | `sport` (or `comfort`) | performance |
+| max | `turbo` | performance |
 
-* **Bar**: the fan icon in the status pill (left click: next profile, right click: Cooler
-  Boost, middle click: MControlCenter). Tooltip: profile, CPU/GPU fan %, RPM when a hwmon
+The fan tile cycles `off` (if listed), `silent`, `auto`, `advanced` (if listed), then
+Cooler Boost. It does not write `shift_mode`.
+
+* **Bar**: the fan icon in the status pill (left click: next fan mode, right click: Cooler
+  Boost, middle click: MControlCenter). Tooltip: fan mode, CPU/GPU fan %, RPM when a hwmon
   reports `fan*_input`, EC temperatures, Cooler Boost state.
-* **Control centre** (`SUPER+N`): fan profile button + Cooler Boost toggle.
-* **Keys**: `SUPER+ALT+F` next profile, `SUPER+ALT+B` Cooler Boost.
+* **Control centre** (`SUPER+N`): fan tile, power tile, Cooler Boost toggle.
+* **Keys**: `SUPER+ALT+F` next fan mode, `SUPER+ALT+B` Cooler Boost.
 * **No password**: `/etc/udev/rules.d/90-sakura-msi-ec.rules` gives the `wheel` group write
   access to `shift_mode`, `fan_mode` and `cooler_boost` when the platform device appears.
 * **No msi-ec** (unsupported EC firmware): the bar module prints nothing (hidden), the two
@@ -87,8 +92,9 @@ with fewer modes still work. Cooler Boost writes `cooler_boost` on/off.
 ### Keyboard backlight
 
 The LED on this board is `msiacpi::kbd_backlight` (three steps, driven by msi-ec).
-`brightnessctl -m` prints `class,device,brightness,percent,max`, so the device name is
-the second field. `kbd-backlight.sh` / `fn-actions.sh` use that. systemd-logind lets the
+`brightnessctl` 0.5.1 `-m` prints `device,class,current,percent,max`, so the device name is
+the first field. `kbd-backlight.sh` / `fn-actions.sh` use that, and fall back to
+`msiacpi::kbd_backlight`. systemd-logind lets the
 session change it; `systemd-backlight@leds:msiacpi::kbd_backlight` stores the level across
 reboot. The Bravo 15 manual puts this on **Fn+PgUp / Fn+PgDn** (`XF86KbdBrightnessUp/Down`),
 not on an F-key. `SUPER+ALT+K` toggles it. The control centre has a slider. Per-key RGB:

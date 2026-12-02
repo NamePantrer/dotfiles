@@ -167,7 +167,7 @@
     "tooltip-format": "{desc}  {volume}%",
     "scroll-step": 5,
     "on-click": "swaync-client -t -sw",
-    "on-click-right": "swayosd-client --output-volume mute-toggle"
+    "on-click-right": "~/.config/hypr/scripts/fn-actions.sh volume-mute"
   },
   "battery": {
     "interval": 30,

@@ -248,6 +248,16 @@ if (( ! SKIP_PACKAGES )); then
   grep -q '^ILoveCandy' /etc/pacman.conf 2>/dev/null || run sudo sed -i '/^Color/a ILoveCandy' /etc/pacman.conf
   live sudo pacman -Syu --needed --noconfirm "${PKGS[@]}"
   ok "official packages installed"
+  if [[ -f "${REPO_DIR}/packages/optional.txt" ]]; then
+    mapfile -t OPT < <(read_list "${REPO_DIR}/packages/optional.txt")
+    if ((${#OPT[@]})); then
+      if live sudo pacman -S --needed --noconfirm "${OPT[@]}"; then
+        ok "optional packages: ${OPT[*]}"
+      else
+        warn "optional packages not installed (${OPT[*]}); the desktop still runs without them"
+      fi
+    fi
+  fi
 else
   stage "Packages"
   skip "--skip-packages: pacman / AUR / BlackArch stages skipped"

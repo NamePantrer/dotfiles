@@ -73,7 +73,11 @@ tmp="$(mktemp)"
 trap 'rm -f "${tmp}"' EXIT
 
 if (( enterprise )); then
-  python3 "${ASK}" eap "${ssid}" "${tmp}" || exit 0
+  if ! python3 "${ASK}" eap "${ssid}" "${tmp}"; then
+    log_err "wifi-ask eap failed for ${ssid}"
+    notify-send -a wifi "Wi-Fi" "Password prompt failed for ${ssid}" -t 3000 || true
+    exit 0
+  fi
   [[ "$(jq -r '.ok' "${tmp}")" == true ]] || exit 0
   identity="$(jq -r '.identity // empty' "${tmp}")"
   pass="$(jq -r '.password // empty' "${tmp}")"
@@ -124,7 +128,11 @@ if [[ -z "${security}" || "${security}" == "--" || "${security}" == OWE ]]; then
   exit 0
 fi
 
-python3 "${ASK}" psk "${ssid}" "${tmp}" || exit 0
+if ! python3 "${ASK}" psk "${ssid}" "${tmp}"; then
+  log_err "wifi-ask psk failed for ${ssid}"
+  notify-send -a wifi "Wi-Fi" "Password prompt failed for ${ssid}" -t 3000 || true
+  exit 0
+fi
 [[ "$(jq -r '.ok' "${tmp}")" == true ]] || exit 0
 pass="$(jq -r '.password // empty' "${tmp}")"
 [[ -n "${pass}" ]] || exit 0

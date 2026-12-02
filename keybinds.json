@@ -130,7 +130,7 @@
       ],
       "key": "F",
       "action": "exec_cmd ~/.config/hypr/scripts/msi-fan.sh cycle",
-      "note": "fan profile: silent / balanced / performance"
+      "note": "fan mode: off / silent / auto / boost"
     },
     {
       "submap": "default",
